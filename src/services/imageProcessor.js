@@ -30,11 +30,34 @@ export function validateAndGetDimensions(file) {
   });
 }
 
+// Đo đủ 3 thông số bytes, width, height của từng blob sau khi nén
+function getBlobMetrics(blob) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      resolve({
+        blob,
+        bytes: blob.size,
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+      });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Failed to read compressed image dimensions'));
+    };
+    img.src = url;
+  });
+}
+
+// Hàm lõi: Nén 3 bản WebP + trả về variants.thumbnail/medium/webp đủ 3 số bytes/width/height
 export async function processImageClient(file) {
   const startTime = performance.now();
   const dimensions = await validateAndGetDimensions(file);
 
-  const [thumbnail, medium, webp] = await Promise.all([
+  const [thumbBlob, mediumBlob, webpBlob] = await Promise.all([
     imageCompression(file, {
       maxWidthOrHeight: 200,
       fileType: 'image/webp',
@@ -55,20 +78,39 @@ export async function processImageClient(file) {
     }),
   ]);
 
+  const [thumbnail, medium, webp] = await Promise.all([
+    getBlobMetrics(thumbBlob),
+    getBlobMetrics(mediumBlob),
+    getBlobMetrics(webpBlob),
+  ]);
+
   const processingMs = Math.round(performance.now() - startTime);
-  const processedSize = thumbnail.size + medium.size + webp.size;
-  const savedPercent = Number((((file.size - webp.size) / file.size) * 100).toFixed(1));
+  const processedSize = thumbnail.bytes + medium.bytes + webp.bytes;
+  const savedPercent = Number((((file.size - webp.bytes) / file.size) * 100).toFixed(1));
 
   return {
-    blobs: { thumbnail, medium, webp },
-    original: { size: file.size, width: dimensions.width, height: dimensions.height },
+    blobs: {
+      thumbnail: thumbnail.blob,
+      medium: medium.blob,
+      webp: webp.blob,
+    },
+    variants: {
+      thumbnail, // { blob, bytes, width, height } với max(width, height) <= 200
+      medium,    // { blob, bytes, width, height } với max(width, height) <= 800
+      webp,      // { blob, bytes, width, height } với max(width, height) <= 4096
+    },
+    original: {
+      size: file.size,
+      bytes: file.size,
+      width: dimensions.width,
+      height: dimensions.height,
+    },
     processedSize,
     processingMs,
     savedPercent,
   };
 }
 
-// Trả về cả secure_url và public_id từ Cloudinary
 async function uploadBlobToCloudinary(blob, folder, publicId) {
   const formData = new FormData();
   formData.append('file', blob);
@@ -93,15 +135,14 @@ async function uploadBlobToCloudinary(blob, folder, publicId) {
   };
 }
 
-// Trả thêm 3 field thumbnailId, mediumId, webpId đúng CONTRACT mới
 export async function processAndUploadCloudinary(uid, imageId, file) {
   const processed = await processImageClient(file);
   const folder = `processed/${uid}/${imageId}`;
 
   const [thumbRes, mediumRes, webpRes] = await Promise.all([
-    uploadBlobToCloudinary(processed.blobs.thumbnail, folder, 'thumb'),
-    uploadBlobToCloudinary(processed.blobs.medium, folder, 'medium'),
-    uploadBlobToCloudinary(processed.blobs.webp, folder, 'full'),
+    uploadBlobToCloudinary(processed.variants.thumbnail.blob, folder, 'thumb'),
+    uploadBlobToCloudinary(processed.variants.medium.blob, folder, 'medium'),
+    uploadBlobToCloudinary(processed.variants.webp.blob, folder, 'full'),
   ]);
 
   return {
@@ -114,6 +155,7 @@ export async function processAndUploadCloudinary(uid, imageId, file) {
     thumbnailId: thumbRes.public_id,
     mediumId: mediumRes.public_id,
     webpId: webpRes.public_id,
+    variants: processed.variants,
     originalSize: processed.original.size,
     processedSize: processed.processedSize,
     processingMs: processed.processingMs,
