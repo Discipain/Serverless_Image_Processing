@@ -1,12 +1,14 @@
 import hashlib
 import json
+import logging
 import os
 import re
 from typing import Iterable
-import logging
 from urllib.parse import urlencode, urlparse
 
 import requests
+
+logger = logging.getLogger(__name__)
 
 
 class AdminError(Exception):
@@ -47,6 +49,7 @@ def _get_cloudinary_credentials() -> tuple[str, str, str]:
 
     return cloud_name, api_key, api_secret
 
+
 def asset_doc_id(public_id: str) -> str:
     """Sinh document ID cho collection cloudinaryAssets theo sha256(public_id)."""
     return hashlib.sha256(public_id.strip().encode("utf-8")).hexdigest()
@@ -74,53 +77,63 @@ def parse_cloudinary_url(url: str | None) -> str | None:
     return public_id or None
 
 
+def _normalize_public_id_or_url(value: str) -> str | None:
+    raw = value.strip()
+    if not raw:
+        return None
+    if raw.startswith("http://") or raw.startswith("https://"):
+        return parse_cloudinary_url(raw)
+    cleaned, _ = os.path.splitext(raw.lstrip("/"))
+    return cleaned or None
+
+
 def extract_three_public_ids(image_doc: dict, image_id: str) -> list[str]:
     """
-    Lấy danh sách public_id cho thumb, medium, full từ field publicIds.
-    Nếu doc cũ không có publicIds thì tách từ URL bằng parse_cloudinary_url.
-    Fallback cuối cùng theo quy ước hybrid/<UPLOAD_ENVIRONMENT>/<imageId>/thumb|medium|full.
+    Lấy danh sách public_id cho 3 biến thể theo CONTRACT (thumbnail, medium, webp)
+    và giữ tương thích ngược với (thumb, medium, full) hoặc publicIds cũ.
     """
-    variants = ("thumb", "medium", "full")
+    contract_keys = ("thumbnail", "medium", "webp")
+    legacy_keys = ("thumb", "medium", "full")
     env_name = (os.getenv("UPLOAD_ENVIRONMENT") or "dev").strip()
     collected: list[str] = []
 
-    raw_public_ids = image_doc.get("publicIds")
-    if isinstance(raw_public_ids, dict):
-        for key in variants:
-            val = raw_public_ids.get(key)
-            if isinstance(val, str) and val.strip():
-                collected.append(val.strip())
-    elif isinstance(raw_public_ids, (list, tuple)):
-        for val in raw_public_ids:
-            if isinstance(val, str) and val.strip():
-                collected.append(val.strip())
-
-    if not collected:
-        url_candidates = []
-        raw_variants = image_doc.get("variants")
-        if isinstance(raw_variants, dict):
-            for k in ("thumbnail", "thumb", "medium", "full", "original", "webp"):
-                if isinstance(raw_variants.get(k), str) and raw_variants.get(k).strip():
-                    url_candidates.append(raw_variants[k].strip())
-
-        for extra_key in ("previewUrl", "secureUrl", "url", "imageUrl"):
-            if isinstance(image_doc.get(extra_key), str) and image_doc.get(extra_key).strip():
-                url_candidates.append(image_doc[extra_key].strip())
-
-        for u in url_candidates:
-            pid = parse_cloudinary_url(u)
+    def _add_candidate(val: object) -> None:
+        if isinstance(val, str) and val.strip():
+            pid = _normalize_public_id_or_url(val)
             if pid and pid not in collected:
                 collected.append(pid)
 
-    if not collected:
-        collected = [f"hybrid/{env_name}/{image_id}/{v}" for v in variants]
+    # 1. Đọc từ variants / top-level theo CONTRACT mới (thumbnail, medium, webp) trước, rồi legacy
+    raw_variants = image_doc.get("variants")
+    if isinstance(raw_variants, dict):
+        for key in contract_keys:
+            _add_candidate(raw_variants.get(key))
+        for key in legacy_keys:
+            _add_candidate(raw_variants.get(key))
 
-    # Loại trùng lặp giữ nguyên thứ tự
-    deduped: list[str] = []
-    for pid in collected:
-        if pid not in deduped:
-            deduped.append(pid)
-    return deduped
+    for key in contract_keys:
+        _add_candidate(image_doc.get(key))
+
+    # 2. Đọc từ publicIds nếu có (hỗ trợ cả dict và list/tuple)
+    raw_public_ids = image_doc.get("publicIds")
+    if isinstance(raw_public_ids, dict):
+        for key in (*contract_keys, *legacy_keys):
+            _add_candidate(raw_public_ids.get(key))
+    elif isinstance(raw_public_ids, (list, tuple)):
+        for val in raw_public_ids:
+            _add_candidate(val)
+
+    # 3. Fallback tách từ các trường URL khác nếu chưa có đủ
+    if not collected:
+        for extra_key in ("previewUrl", "secureUrl", "url", "imageUrl"):
+            _add_candidate(image_doc.get(extra_key))
+
+    # 4. Fallback cuối cùng theo quy ước hybrid/<UPLOAD_ENVIRONMENT>/<imageId>/<variant>
+    if not collected:
+        for v in contract_keys:
+            collected.append(f"hybrid/{env_name}/{image_id}/{v}")
+
+    return collected
 
 
 def get_resources(
@@ -180,7 +193,7 @@ def delete_resources(
 ) -> dict[str, str]:
     """
     Xóa nhiều resource trên Cloudinary Admin API bằng 1 request DELETE.
-    Có giới hạn timeout và kích thước response, không retry, không log key/secret.
+    Có giới hạn timeout và kích thước response, không retry, không log key/secret.
     Asset trả 'not_found' được coi như đã xóa.
     """
     ids = [pid.strip() for pid in public_ids if pid and pid.strip()]
@@ -239,5 +252,3 @@ def delete_resources(
             raise AdminError(f"Unexpected delete status '{status_val}' for {pid}")
 
     return result
-
-logger = logging.getLogger(__name__)

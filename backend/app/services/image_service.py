@@ -1,7 +1,9 @@
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlparse
 
 from google.cloud import firestore
 
@@ -54,7 +56,7 @@ class ImageAlreadyDeletedError(Exception):
 
 
 def ensure_grant_not_deleted(grant_doc: dict | None) -> None:
-    """Gọi trong luồng confirm để trả 409 nếu imageId đã bị xóa."""
+    """Trả 409 (qua ImageAlreadyDeletedError) nếu imageId đã bị xóa."""
     if grant_doc and str(grant_doc.get("status", "")).upper() == "DELETED":
         raise ImageAlreadyDeletedError("Image grant has been deleted")
 
@@ -92,6 +94,40 @@ def verifyOwner(doc: dict[str, Any], uid: str) -> None:
         raise ForbiddenAccessException(
             f"403 Forbidden: User '{uid}' không có quyền truy cập ảnh của '{doc.get('ownerId')}'."
         )
+
+
+def _normalize_variant_url_or_id(value: str, cloud_name: str, is_webp: bool = False) -> str:
+    val = value.strip()
+    if val.startswith("http://") or val.startswith("https://"):
+        return val
+    clean_id = val.lstrip("/")
+    if is_webp and not clean_id.lower().endswith(".webp"):
+        clean_id = f"{clean_id}.webp"
+    return f"https://res.cloudinary.com/{cloud_name}/image/upload/{clean_id}"
+
+
+def _extract_public_id_from_value(value: str) -> str:
+    val = value.strip()
+    if not (val.startswith("http://") or val.startswith("https://")):
+        return re.sub(r"\.(jpg|jpeg|png|webp)$", "", val.lstrip("/"), flags=re.IGNORECASE)
+    path = urlparse(val).path
+    marker = "/image/upload/"
+    if marker in path:
+        after = path.split(marker, 1)[1]
+        # Bỏ các segment transform nếu có (ví dụ w_200,h_200,c_fill/v123/folder/id.webp)
+        parts = [p for p in after.split("/") if p]
+        filtered: list[str] = []
+        seen_version = False
+        for part in parts:
+            if not seen_version and re.fullmatch(r"v\d+", part):
+                seen_version = True
+                continue
+            if not seen_version and ("," in part or "_" in part and len(parts) > 2):
+                continue
+            filtered.append(part)
+        joined = "/".join(filtered)
+        return re.sub(r"\.(jpg|jpeg|png|webp)$", "", joined, flags=re.IGNORECASE)
+    return val
 
 
 class ImageService:
@@ -197,7 +233,7 @@ class ImageService:
     ) -> dict[str, Any]:
         if not thumbnail_public_id or not medium_public_id or not webp_public_id:
             raise InvalidFileException(
-                "Thiếu đủ 3 publicId biến thể: thumbnailPublicId, mediumPublicId, webpPublicId."
+                "Thiếu đủ 3 biến thể: thumbnail, medium, webp."
             )
 
         checkFile(
@@ -206,7 +242,6 @@ class ImageService:
             size_bytes=original_size,
         )
 
-        # Chặn confirm lại nếu ảnh/grant đã bị xóa -> trả 409
         grant_doc = self._get_upload_grant(image_id, db=db)
         ensure_grant_not_deleted(grant_doc)
 
@@ -215,11 +250,12 @@ class ImageService:
             verifyOwner(existing, uid)
             raise ImageAlreadyDeletedError("Image has already been deleted")
 
-        cloud_base = f"https://res.cloudinary.com/{settings.CLOUDINARY_CLOUD_NAME}/image/upload"
-        thumbnail_url = f"{cloud_base}/{thumbnail_public_id}"
-        medium_url = f"{cloud_base}/{medium_public_id}"
-        webp_url = f"{cloud_base}/{webp_public_id}.webp"
+        cloud_name = settings.CLOUDINARY_CLOUD_NAME
+        thumbnail_url = _normalize_variant_url_or_id(thumbnail_public_id, cloud_name, is_webp=False)
+        medium_url = _normalize_variant_url_or_id(medium_public_id, cloud_name, is_webp=False)
+        webp_url = _normalize_variant_url_or_id(webp_public_id, cloud_name, is_webp=True)
 
+        medium_pub_id = _extract_public_id_from_value(medium_public_id)
         now = datetime.now(timezone.utc).isoformat()
 
         if existing:
@@ -236,7 +272,7 @@ class ImageService:
                 "currentFolder": "processed",
                 "storagePath": f"processed/{uid}/{file_name}",
                 "driveFileId": None,
-                "cloudinaryPublicId": medium_public_id,
+                "cloudinaryPublicId": medium_pub_id,
                 "pipelineFolders": {},
                 "createdAt": now,
             }
@@ -245,6 +281,9 @@ class ImageService:
         doc["currentFolder"] = "processed"
         doc["processedSize"] = processed_size
         doc["previewUrl"] = webp_url or medium_url or thumbnail_url
+        doc["thumbnail"] = thumbnail_url
+        doc["medium"] = medium_url
+        doc["webp"] = webp_url
         doc["variants"] = {
             "thumbnail": thumbnail_url,
             "medium": medium_url,
@@ -257,10 +296,6 @@ class ImageService:
         return doc
 
     def syncExternalImages(self, uid: str, root_folder_id: str | None = None) -> dict[str, int]:
-        """
-        Tự động đọc ảnh từ cả Google Drive folder và Cloudinary của user,
-        ánh xạ sang chuẩn CONTRACT và lưu vào repository nếu chưa có.
-        """
         existing_docs = image_repo.list_by_owner(uid)
         known_drive_ids = {d.get("driveFileId") for d in existing_docs if d.get("driveFileId")}
         known_cloud_ids = {
@@ -356,9 +391,11 @@ class ImageService:
         variants = raw.get("variants") if isinstance(raw.get("variants"), dict) else {}
         image_id = raw.get("imageId") or raw.get("id") or ""
         drive_file_id = raw.get("driveFileId") or raw.get("drive_file_id")
-        thumbnail = raw.get("thumbnail") or variants.get("thumbnail")
+
+        thumbnail = raw.get("thumbnail") or variants.get("thumbnail") or variants.get("thumb")
         medium = raw.get("medium") or variants.get("medium")
-        webp = raw.get("webp") or variants.get("webp")
+        webp = raw.get("webp") or variants.get("webp") or variants.get("full")
+
         preview_url = (
             raw.get("previewUrl")
             or webp
@@ -390,17 +427,34 @@ class ImageService:
         uid: str,
         auto_sync: bool = False,
         root_folder_id: str | None = None,
+        cursor: str | None = None,
+        limit: int = 50,
     ) -> dict[str, Any]:
         if auto_sync:
             self.syncExternalImages(uid=uid, root_folder_id=root_folder_id)
 
         raw_items = image_repo.list_by_owner(uid)
-        items = [self._normalize_gallery_item(item) for item in raw_items if isinstance(item, dict)]
+        all_items = [self._normalize_gallery_item(item) for item in raw_items if isinstance(item, dict)]
+
+        start_idx = 0
+        if cursor:
+            try:
+                start_idx = max(0, int(cursor))
+            except ValueError:
+                start_idx = 0
+
+        paged_items = all_items[start_idx : start_idx + limit]
+        next_idx = start_idx + len(paged_items)
+        has_more = next_idx < len(all_items)
+        next_cursor = str(next_idx) if has_more else None
+
         return {
             "ownerId": uid,
-            "total": len(items),
-            "items": items,
-            "images": items,
+            "total": len(all_items),
+            "items": paged_items,
+            "images": paged_items,
+            "nextCursor": next_cursor,
+            "hasMore": has_more,
         }
 
     def _extract_drive_file_id(self, doc: dict[str, Any], image_id: str) -> str | None:
@@ -410,6 +464,23 @@ class ImageService:
         if image_id.startswith("drive_") and len(image_id) > len("drive_"):
             return image_id[len("drive_") :].strip()
         return None
+
+    def _collect_cloudinary_public_ids(self, doc: dict[str, Any], image_id: str) -> list[str]:
+        """Lấy public_id từ cả biến thể mới (thumbnail/medium/webp) lẫn biến thể cũ (thumb/medium/full)."""
+        ids = extract_three_public_ids(doc, image_id)
+        variants = doc.get("variants") if isinstance(doc.get("variants"), dict) else {}
+
+        extra_candidates: list[str] = []
+        for key in ("thumbnail", "medium", "webp", "thumb", "full"):
+            val = doc.get(key) or variants.get(key)
+            if isinstance(val, str) and val.strip():
+                extra_candidates.append(_extract_public_id_from_value(val))
+
+        merged: list[str] = []
+        for item in [*ids, *extra_candidates]:
+            if item and item not in merged:
+                merged.append(item)
+        return merged or [image_id]
 
     def delete_image(self, uid: str, image_id: str, db: firestore.Client | None = None) -> None:
         firestore_db = self._resolve_db(db)
@@ -425,7 +496,7 @@ class ImageService:
         provider = (doc.get("provider") or "").strip().lower()
 
         if provider == "cloudinary":
-            public_ids = extract_three_public_ids(doc, image_id)
+            public_ids = self._collect_cloudinary_public_ids(doc, image_id)
             delete_resources(public_ids=public_ids)
 
             batch = firestore_db.batch()

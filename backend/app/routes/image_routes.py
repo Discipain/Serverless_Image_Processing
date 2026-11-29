@@ -1,8 +1,9 @@
 import logging
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.auth import get_current_uid
 from app.exceptions import UnauthorizedException
@@ -30,12 +31,22 @@ class CloudinaryConfirmPayload(BaseModel):
     imageId: str
     fileName: str
     originalSize: int
-    processedSize: int
-    thumbnailPublicId: str
-    mediumPublicId: str
-    webpPublicId: str
+    processedSize: int = 0
+    # Hỗ trợ cả contract mới của nhóm (thumbnail, medium, webp) và tên cũ (*PublicId)
+    thumbnail: str | None = Field(default=None)
+    medium: str | None = Field(default=None)
+    webp: str | None = Field(default=None)
+    thumbnailPublicId: str | None = Field(default=None)
+    mediumPublicId: str | None = Field(default=None)
+    webpPublicId: str | None = Field(default=None)
     processingMs: int | float = 0
     contentType: str | None = None
+
+    def resolved_variants(self) -> tuple[str | None, str | None, str | None]:
+        thumb = self.thumbnail or self.thumbnailPublicId
+        med = self.medium or self.mediumPublicId
+        wp = self.webp or self.webpPublicId
+        return thumb, med, wp
 
 
 class CreateFolderPayload(BaseModel):
@@ -57,12 +68,43 @@ def sync_images_from_sources(
     }
 
 
+@router.post("/cloudinary/authorize")
+def authorize_cloudinary_upload(
+    payload: RequestUploadPayload,
+    uid: str = Depends(get_current_uid),
+):
+    """Endpoint cấp quyền upload theo CONTRACT của nhóm."""
+    return image_service.requestUpload(
+        uid=uid,
+        filename=payload.filename,
+        content_type=payload.contentType,
+        size_bytes=payload.sizeBytes,
+        provider="cloudinary",
+    )
+
+
+@router.post("/upload-url")
+def get_upload_url(
+    payload: RequestUploadPayload,
+    uid: str = Depends(get_current_uid),
+):
+    """Giữ tương thích ngược với route cũ."""
+    return image_service.requestUpload(
+        uid=uid,
+        filename=payload.filename,
+        content_type=payload.contentType,
+        size_bytes=payload.sizeBytes,
+        provider="cloudinary",
+    )
+
+
 @router.post("/cloudinary/confirm")
 def cloudinary_confirm(
     payload: CloudinaryConfirmPayload,
     uid: str = Depends(get_current_uid),
 ):
-    """API duy nhất Frontend gọi sau khi upload Cloudinary xong."""
+    """Xác nhận upload Cloudinary hoàn tất và trả 409 nếu ảnh/grant đã bị xóa."""
+    thumb, med, wp = payload.resolved_variants()
     try:
         return image_service.confirmCloudinaryUpload(
             uid=uid,
@@ -70,9 +112,9 @@ def cloudinary_confirm(
             file_name=payload.fileName,
             original_size=payload.originalSize,
             processed_size=payload.processedSize,
-            thumbnail_public_id=payload.thumbnailPublicId,
-            medium_public_id=payload.mediumPublicId,
-            webp_public_id=payload.webpPublicId,
+            thumbnail_public_id=thumb or "",
+            medium_public_id=med or "",
+            webp_public_id=wp or "",
             processing_ms=payload.processingMs,
             content_type=payload.contentType,
         )
@@ -81,20 +123,6 @@ def cloudinary_confirm(
             status_code=status.HTTP_409_CONFLICT,
             detail="Image has already been deleted",
         )
-
-
-@router.post("/upload-url")
-def get_upload_url(
-    payload: RequestUploadPayload,
-    uid: str = Depends(get_current_uid),
-):
-    return image_service.requestUpload(
-        uid=uid,
-        filename=payload.filename,
-        content_type=payload.contentType,
-        size_bytes=payload.sizeBytes,
-        provider="cloudinary",
-    )
 
 
 @router.post("/drive/folders")
@@ -125,15 +153,23 @@ def preview_drive_image(
 @router.get("")
 def list_images(
     folderId: str | None = Query(default=None),
+    cursor: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
     uid: str = Depends(get_current_uid),
-):
-    """Đọc danh sách ảnh của user từ repository (không auto_sync / không ghi Firestore)."""
-    return image_service.listImages(uid=uid, auto_sync=False, root_folder_id=folderId)
+) -> dict[str, Any]:
+    """Đọc danh sách ảnh theo CONTRACT Gallery (không auto_sync / không ghi Firestore)."""
+    return image_service.listImages(
+        uid=uid,
+        auto_sync=False,
+        root_folder_id=folderId,
+        cursor=cursor,
+        limit=limit,
+    )
 
 
 @router.get("/{image_id}")
 def get_image_status(image_id: str, uid: str = Depends(get_current_uid)):
-    """UC03: Xem chi tiết trạng thái ảnh (kiểm tra ownerId == uid -> 403)."""
+    """Xem chi tiết trạng thái ảnh (kiểm tra ownerId == uid -> 403)."""
     return image_service.getImage(uid=uid, image_id=image_id)
 
 
