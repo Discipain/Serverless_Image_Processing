@@ -5,15 +5,20 @@ import { LoadingState } from '../common/LoadingState';
 import { EmptyState } from '../common/EmptyState';
 import { ErrorState } from '../common/ErrorState';
 import { RealBadge } from '../common/RealBadge';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { GalleryGrid } from './GalleryGrid';
 
 /**
  * Giao diện Gallery chế độ REAL (thuần trình bày: nhận state từ useGalleryList).
  * Không có nhãn MOCK, không có thanh kịch bản MOCK. Lỗi (kể cả 503) luôn hiện thành lỗi, không bao giờ thành "Chưa có ảnh".
- * @param {{list: object, onReload: () => void, onLoadMore: () => void}} props
+ * `deletion` (tùy chọn): state + hành động của useImageDelete. Có và `enabled` => mỗi thẻ có nút Xóa, kèm hộp thoại xác nhận.
+ * @param {{list: object, onReload: () => void, onLoadMore: () => void, deletion?: object|null}} props
  */
-export function RealGalleryView({ list, onReload, onLoadMore }) {
+export function RealGalleryView({ list, onReload, onLoadMore, deletion = null }) {
   const { status, items, hasMore, loadingMore, error, loadMoreError } = list;
+  const canDelete = deletion?.enabled === true;
+  const confirm = canDelete ? deletion.confirm : null;
+  const confirmBusy = confirm ? deletion.deletingIds.includes(confirm.imageId) : false;
   const initialLoading = status === 'loading' || status === 'idle';
 
   let content;
@@ -21,7 +26,7 @@ export function RealGalleryView({ list, onReload, onLoadMore }) {
     content = <LoadingState message="Đang tải danh sách ảnh…" />;
   } else if (status === 'error') {
     content = <ErrorState title="Không tải được thư viện" error={error} onRetry={onReload} />;
-  } else if (items.length === 0) {
+  } else if (items.length === 0 && !hasMore) {
     content = (
       <EmptyState title="Chưa có ảnh nào" description="Hãy tải ảnh đầu tiên lên để bắt đầu.">
         <Link to={ROUTES.upload} className="btn btn--primary">
@@ -32,7 +37,16 @@ export function RealGalleryView({ list, onReload, onLoadMore }) {
   } else {
     content = (
       <>
-        <GalleryGrid images={items} />
+        {canDelete ? (
+          <GalleryGrid
+            images={items}
+            onDelete={deletion.requestDelete}
+            deletingIds={deletion.deletingIds}
+            deleteErrors={deletion.errors}
+          />
+        ) : (
+          <GalleryGrid images={items} />
+        )}
         <div className="gallery-more">
           {loadMoreError && (
             <p className="gallery-more__error" role="alert">
@@ -68,7 +82,31 @@ export function RealGalleryView({ list, onReload, onLoadMore }) {
           Làm mới
         </button>
       </header>
+      {canDelete && deletion.notice && (
+        <p className={`notice notice--${deletion.notice.kind}`} role="status">
+          {deletion.notice.message}{' '}
+          <button type="button" className="notice__dismiss" onClick={deletion.dismissNotice} aria-label="Ẩn thông báo">
+            ×
+          </button>
+        </p>
+      )}
       {content}
+      {canDelete && (
+        <ConfirmDialog
+          open={confirm !== null}
+          title="Xóa ảnh này?"
+          message={
+            confirm
+              ? `Ảnh “${confirm.name}” và cả 3 phiên bản đã nén trên Cloudinary sẽ bị xóa vĩnh viễn. Không thể hoàn tác.`
+              : ''
+          }
+          confirmLabel="Xóa ảnh"
+          busyLabel="Đang xóa…"
+          busy={confirmBusy}
+          onConfirm={deletion.confirmDelete}
+          onCancel={deletion.cancel}
+        />
+      )}
     </section>
   );
 }

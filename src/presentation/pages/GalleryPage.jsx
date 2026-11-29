@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../hooks/useAuth';
 import { useImageList } from '../hooks/useImageList';
 import { useGalleryList } from '../hooks/useGalleryList';
+import { useImageDelete } from '../hooks/useImageDelete';
 import { useGalleryServices } from '../hooks/useGalleryServices';
 import { ROUTES } from '../constants/routes';
 import { PAGE_SIZE } from '../../domain/constants/imageRules';
@@ -50,6 +51,11 @@ function RealGalleryPage({ services }) {
   // REAL chỉ dùng với Firebase Authentication thật. Đăng nhập MOCK => không có ownerId => không có request.
   const ownerId = authIsMock ? null : (user?.uid ?? null);
   const list = useGalleryList({ ownerId, listPage: services.listPage, pageSize: PAGE_SIZE });
+  // Xóa ảnh (DELETE /images/{imageId}): chỉ khi có user thật + GalleryServices REAL cung cấp deleteImage. 204/404 => gỡ khỏi lưới, không reload.
+  const deletion = useImageDelete({
+    deleteImage: ownerId ? (services.deleteImage ?? null) : null,
+    onRemoved: list.removeItem,
+  });
 
   if (authIsMock) {
     return (
@@ -58,7 +64,7 @@ function RealGalleryPage({ services }) {
       />
     );
   }
-  return <RealGalleryView list={list} onReload={list.reload} onLoadMore={list.loadMore} />;
+  return <RealGalleryView list={list} onReload={list.reload} onLoadMore={list.loadMore} deletion={deletion} />;
 }
 
 function MockGalleryPage({ missingProviderNotice = null }) {

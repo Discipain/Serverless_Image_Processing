@@ -178,6 +178,11 @@
  *   `details.detail` = "Invalid cursor" | "Invalid limit". Response sai cấu trúc => UNKNOWN/INVALID_RESPONSE (không hiển thị một phần).
  * @property {(imageId: string, options?: {signal?: AbortSignal}) => Promise<GalleryImage>} getImage
  *   GET /images/{imageId} (CONTRACT mục 4). 403 ảnh của người khác, 404 không có.
+ * @property {(imageId: string, options?: {signal?: AbortSignal}) => Promise<{imageId: string, deleted: true, isMock: boolean}>} deleteImage
+ *   DELETE /images/{imageId} (CONTRACT signed mục 7). 2xx (204 không body) = đã xóa 3 asset Cloudinary + doc. Lỗi: VALIDATION/BAD_REQUEST
+ *   (400, `details.detail` = "Unsupported provider"), UNAUTHENTICATED (401), FORBIDDEN (403), NOT_FOUND (404: không tồn tại/đã xóa),
+ *   UNKNOWN/SERVER_ERROR (503 "Delete unavailable": Backend GIỮ NGUYÊN doc, xóa lại được), NETWORK/TIMEOUT, CANCELLED, CONFIG.
+ *   Không tự retry ngoài lần làm mới token 401.
  */
 
 /**

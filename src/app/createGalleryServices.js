@@ -90,11 +90,14 @@ export function createGalleryServices({
   const resolved = resolveGalleryConfig({ env, isDev, authMode: authServices?.mode, hasIdToken: typeof getIdToken === 'function' });
 
   let listPage = null;
+  let deleteImage = null;
   if (resolved.mode === GALLERY_MODE.REAL) {
     const backend = createBackendServices({ config: resolved.backendConfig, getIdToken, fetchImpl });
     // ownerId (uid đang đăng nhập) chỉ làm `expectedOwnerId` kiểm tra phòng thủ ở client; KHÔNG được gửi lên Backend.
     listPage = ({ ownerId, limit, cursor, signal }) =>
       backend.useCases.listGalleryImages({ limit, cursor, expectedOwnerId: ownerId, signal });
+    // DELETE /images/{imageId}: chỉ có ở REAL (cùng Backend client + Bearer token). Backend tự kiểm tra chủ sở hữu từ token.
+    deleteImage = ({ imageId, signal }) => backend.useCases.deleteGalleryImage({ imageId, signal });
   }
 
   return Object.freeze({
@@ -102,5 +105,6 @@ export function createGalleryServices({
     isMock: resolved.mode === GALLERY_MODE.MOCK,
     configError: resolved.configError,
     listPage,
+    deleteImage,
   });
 }

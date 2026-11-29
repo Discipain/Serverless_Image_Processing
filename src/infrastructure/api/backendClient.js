@@ -29,6 +29,7 @@ import { buildImagePath, buildListPath, mapGalleryDetail, mapGalleryPage, parseJ
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 const GALLERY_ERROR_SUBJECT = 'yêu cầu tải ảnh'; // thông báo 400 (limit/cursor/imageId sai)
+const DELETE_ERROR_SUBJECT = 'yêu cầu xóa ảnh'; // thông báo 400 của DELETE (vd "Unsupported provider")
 export const CONFIRM_PATH = '/images/cloudinary/confirm';
 export const AUTHORIZE_PATH = '/images/cloudinary/authorize';
 const MAX_RETRY_AFTER_SECONDS = 24 * 3600;
@@ -264,6 +265,16 @@ export function createBackendClient({ baseUrl, getIdToken, fetchImpl, timeoutMs 
       if (status >= 200 && status < 300) return mapGalleryDetail(parseJsonBody(text), imageId);
       throw errorFromHttp(status, extractDetail(text), { subject: GALLERY_ERROR_SUBJECT });
     },
+
+    // DELETE /images/{imageId} (CONTRACT signed mục 7). Thành công = 204 không body (mọi 2xx đều coi là đã xóa, KHÔNG đọc body).
+    // Lỗi: 400 Unsupported provider, 401, 403 Forbidden, 404 Image not found, 503 Delete unavailable (doc Firestore giữ nguyên).
+    // KHÔNG tự retry (ngoài lần làm mới token 401 dùng chung của request()); người dùng chủ động bấm "Thử xóa lại".
+    async deleteImage(imageId, { signal } = {}) {
+      const path = buildImagePath(imageId); // imageId sai định dạng => BAD_REQUEST TRƯỚC khi gọi mạng
+      const { status, text } = await request({ method: 'DELETE', path, signal });
+      if (status >= 200 && status < 300) return Object.freeze({ imageId, deleted: true, isMock: false });
+      throw errorFromHttp(status, extractDetail(text), { subject: DELETE_ERROR_SUBJECT });
+    },
   };
 }
 
@@ -284,6 +295,9 @@ export function createUnavailableBackendApi({ message, missing = [] }) {
       throw backendError(ERROR_CODE.CONFIG, KIND.CONFIG, message, { missing, unavailable: true });
     },
     async getImage() {
+      throw backendError(ERROR_CODE.CONFIG, KIND.CONFIG, message, { missing, unavailable: true });
+    },
+    async deleteImage() {
       throw backendError(ERROR_CODE.CONFIG, KIND.CONFIG, message, { missing, unavailable: true });
     },
   };
