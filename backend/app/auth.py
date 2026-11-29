@@ -8,7 +8,7 @@ from firebase_admin import auth as firebase_auth
 from firebase_admin import credentials as fb_credentials
 
 from app.config import settings
-from app.exceptions import UnauthorizedException
+from app.exceptions import ForbiddenAccessException, UnauthorizedException
 
 logger = logging.getLogger(__name__)
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -58,11 +58,15 @@ def verify_bearer_token(
     return decoded
 
 
+def require_admin_claims(claims: dict = Depends(verify_bearer_token)) -> dict:
+    """Kiểm tra custom claim admin=True."""
+    if claims.get("admin") is not True:
+        raise ForbiddenAccessException("403 Forbidden: Yêu cầu quyền admin")
+    return claims
+
+
 def get_current_uid(authorization: str | None = Header(default=None, alias="Authorization")) -> str:
-    """
-    Xác thực Firebase ID Token từ header `Authorization: Bearer <token>` và trả về `uid`.
-    Không trả chi tiết exception nội bộ trong response 401.
-    """
+    """Xác thực Firebase ID Token từ header Authorization: Bearer <token> và trả về uid."""
     if not authorization or not authorization.startswith("Bearer "):
         raise UnauthorizedException("Missing or invalid Authorization header")
 

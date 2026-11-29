@@ -1,7 +1,8 @@
 import os
 import re
+import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlparse
 
@@ -9,12 +10,16 @@ from google.cloud import firestore
 
 from app.config import settings
 from app.exceptions import (
+    FileTooLargeException,
     ForbiddenAccessException,
     InvalidFileException,
     NotFoundException,
 )
 from app.repositories.image_repository import image_repo
 from app.services.cloudinary_admin import (
+    AdminError,
+    AdminRateLimited,
+    AdminUnavailable,
     asset_doc_id,
     delete_resources,
     extract_three_public_ids,
@@ -22,21 +27,10 @@ from app.services.cloudinary_admin import (
 from app.services.cloudinary_service import cloudinary_service
 from app.services.google_drive import google_drive_service
 
-try:
-    from app.services.cloudinary_admin import (
-        AdminError,
-        AdminRateLimited,
-        AdminUnavailable,
-    )
-except ImportError:
-    class AdminError(Exception):
-        """Lỗi chung khi gọi Cloudinary Admin API."""
-
-    class AdminRateLimited(AdminError):
-        """Cloudinary Admin API vượt giới hạn request (429 / rate limit)."""
-
-    class AdminUnavailable(AdminError):
-        """Cloudinary Admin API lỗi, timeout hoặc không khả dụng (5xx / network)."""
+VALID_DOWNLOAD_VARIANTS = {"thumbnail", "medium", "webp", "original"}
+MAX_GALLERY_LIMIT = 20
+DEFAULT_GALLERY_LIMIT = 20
+STATS_CACHE_TTL_SECONDS = 300
 
 
 class ImageNotFoundError(Exception):
@@ -56,7 +50,6 @@ class ImageAlreadyDeletedError(Exception):
 
 
 def ensure_grant_not_deleted(grant_doc: dict | None) -> None:
-    """Trả 409 (qua ImageAlreadyDeletedError) nếu imageId đã bị xóa."""
     if grant_doc and str(grant_doc.get("status", "")).upper() == "DELETED":
         raise ImageAlreadyDeletedError("Image grant has been deleted")
 
@@ -66,8 +59,8 @@ def createImageId() -> str:
 
 
 def checkFile(filename: str, content_type: str | None, size_bytes: int) -> None:
-    if not filename:
-        raise InvalidFileException("Tên file không hợp lệ.")
+    if not filename or not filename.strip():
+        raise InvalidFileException("Thiếu hoặc sai fileName.")
 
     ext = os.path.splitext(filename)[1].lower()
     if ext not in settings.ALLOWED_EXTENSIONS:
@@ -81,10 +74,10 @@ def checkFile(filename: str, content_type: str | None, size_bytes: int) -> None:
         )
 
     if size_bytes <= 0:
-        raise InvalidFileException("File rỗng (0 bytes).")
+        raise InvalidFileException("Kích thước file không hợp lệ.")
 
     if size_bytes > settings.MAX_FILE_SIZE_BYTES:
-        raise InvalidFileException(
+        raise FileTooLargeException(
             f"Dung lượng file vượt quá giới hạn 10MB ({size_bytes} bytes)."
         )
 
@@ -92,8 +85,20 @@ def checkFile(filename: str, content_type: str | None, size_bytes: int) -> None:
 def verifyOwner(doc: dict[str, Any], uid: str) -> None:
     if doc.get("ownerId") != uid:
         raise ForbiddenAccessException(
-            f"403 Forbidden: User '{uid}' không có quyền truy cập ảnh của '{doc.get('ownerId')}'."
+            f"403 Forbidden: User '{uid}' không có quyền truy cập ảnh này."
         )
+
+
+def _parse_iso_dt(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, str) and value.strip():
+        try:
+            dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return None
+    return None
 
 
 def _normalize_variant_url_or_id(value: str, cloud_name: str, is_webp: bool = False) -> str:
@@ -114,7 +119,6 @@ def _extract_public_id_from_value(value: str) -> str:
     marker = "/image/upload/"
     if marker in path:
         after = path.split(marker, 1)[1]
-        # Bỏ các segment transform nếu có (ví dụ w_200,h_200,c_fill/v123/folder/id.webp)
         parts = [p for p in after.split("/") if p]
         filtered: list[str] = []
         seen_version = False
@@ -122,7 +126,7 @@ def _extract_public_id_from_value(value: str) -> str:
             if not seen_version and re.fullmatch(r"v\d+", part):
                 seen_version = True
                 continue
-            if not seen_version and ("," in part or "_" in part and len(parts) > 2):
+            if not seen_version and ("," in part or ("_" in part and len(parts) > 2)):
                 continue
             filtered.append(part)
         joined = "/".join(filtered)
@@ -133,6 +137,7 @@ def _extract_public_id_from_value(value: str) -> str:
 class ImageService:
     def __init__(self, db: firestore.Client | None = None) -> None:
         self.db = db
+        self._stats_cache: tuple[float, dict[str, Any]] | None = None
 
     def _resolve_db(self, db: firestore.Client | None = None):
         if db is not None:
@@ -164,58 +169,287 @@ class ImageService:
             pass
         return None
 
+    def _build_processed_variants(self, uid: str, image_id: str) -> dict[str, str]:
+        base = (
+            f"https://res.cloudinary.com/{settings.CLOUDINARY_CLOUD_NAME}/image/upload"
+            if settings.CLOUDINARY_CLOUD_NAME
+            else ""
+        )
+        prefix = f"{base}/processed/{uid}/{image_id}" if base else f"processed/{uid}/{image_id}"
+        return {
+            "thumbnail": f"{prefix}/thumb.webp",
+            "medium": f"{prefix}/medium.webp",
+            "webp": f"{prefix}/full.webp",
+        }
+
     def requestUpload(
         self,
         uid: str,
-        filename: str,
-        content_type: str | None,
-        size_bytes: int,
-        provider: str = "cloudinary",
-        drive_file_id: str | None = None,
-        pipeline_folders: dict[str, str] | None = None,
+        fileName: str | None = None,
+        contentType: str | None = None,
+        size: int | None = None,
+        *,
+        filename: str | None = None,
+        content_type: str | None = None,
+        size_bytes: int | None = None,
     ) -> dict[str, Any]:
-        checkFile(filename=filename, content_type=content_type, size_bytes=size_bytes)
+        resolved_name = fileName if fileName is not None else (filename or "")
+        resolved_type = contentType if contentType is not None else content_type
+        resolved_size = size if size is not None else (size_bytes or 0)
+
+        checkFile(filename=resolved_name, content_type=resolved_type, size_bytes=resolved_size)
 
         image_id = createImageId()
-        ext = os.path.splitext(filename)[1].lower()
         now = datetime.now(timezone.utc).isoformat()
+        original_key = f"uploads/{uid}/{image_id}/{resolved_name}"
+        expires_in = 300
 
         doc = {
             "imageId": image_id,
             "ownerId": uid,
-            "provider": provider,
-            "originalName": filename,
-            "mimeType": content_type,
-            "sizeBytes": size_bytes,
+            "provider": "cloudinary",
+            "fileName": resolved_name,
+            "originalName": resolved_name,
+            "mimeType": resolved_type,
+            "sizeBytes": resolved_size,
             "status": "PENDING",
             "currentFolder": "upload",
-            "storagePath": f"upload/{uid}/{image_id}{ext}",
-            "driveFileId": drive_file_id,
-            "cloudinaryPublicId": None,
-            "previewUrl": f"/images/preview/{drive_file_id}" if drive_file_id else None,
-            "pipelineFolders": pipeline_folders or {},
+            "storagePath": original_key,
+            "original": {
+                "size": resolved_size,
+                "width": None,
+                "height": None,
+            },
             "variants": {
                 "thumbnail": None,
                 "medium": None,
                 "webp": None,
             },
+            "processedSize": None,
             "processingMs": None,
             "createdAt": now,
             "updatedAt": now,
         }
         image_repo.save(doc)
 
+        upload_url = (
+            f"https://storage.googleapis.com/{settings.FIREBASE_STORAGE_BUCKET}/{original_key}"
+            if settings.FIREBASE_STORAGE_BUCKET
+            else f"https://api.cloudinary.com/v1_1/{settings.CLOUDINARY_CLOUD_NAME}/image/upload"
+        )
+
         return {
             "imageId": image_id,
-            "uploadUrl": f"https://api.cloudinary.com/v1_1/{settings.CLOUDINARY_CLOUD_NAME}/image/upload",
-            "cloudinaryConfig": {
-                "cloudName": settings.CLOUDINARY_CLOUD_NAME,
-                "uploadPreset": settings.CLOUDINARY_UPLOAD_PRESET,
-                "folder": f"uploads/{uid}",
-                "publicId": image_id,
-            },
-            "image": doc,
+            "uploadUrl": upload_url,
+            "expiresIn": expires_in,
         }
+
+    def getImage(self, uid: str, image_id: str) -> dict[str, Any]:
+        doc = image_repo.get_by_id(image_id)
+        if not doc:
+            raise NotFoundException(f"Không tìm thấy ảnh với imageId='{image_id}'")
+        verifyOwner(doc, uid)
+
+        variants = doc.get("variants") or {}
+        if doc.get("status") == "DONE" and not any(variants.values()):
+            variants = self._build_processed_variants(uid=uid, image_id=image_id)
+
+        original = doc.get("original") or {
+            "size": doc.get("sizeBytes", 0),
+            "width": doc.get("width"),
+            "height": doc.get("height"),
+        }
+
+        return {
+            "imageId": doc.get("imageId", image_id),
+            "status": doc.get("status", "PENDING"),
+            "original": {
+                "size": original.get("size", doc.get("sizeBytes", 0)),
+                "width": original.get("width"),
+                "height": original.get("height"),
+            },
+            "variants": {
+                "thumbnail": variants.get("thumbnail"),
+                "medium": variants.get("medium"),
+                "webp": variants.get("webp"),
+            },
+            "processedSize": doc.get("processedSize"),
+            "processingMs": doc.get("processingMs"),
+            "createdAt": doc.get("createdAt"),
+        }
+
+    def listImages(
+        self,
+        uid: str,
+        limit: int = DEFAULT_GALLERY_LIMIT,
+        cursor: str | None = None,
+    ) -> dict[str, Any]:
+        effective_limit = min(max(1, limit), MAX_GALLERY_LIMIT)
+        raw_items = [d for d in image_repo.list_by_owner(uid) if isinstance(d, dict)]
+
+        sorted_items = sorted(
+            raw_items,
+            key=lambda x: _parse_iso_dt(x.get("createdAt")) or datetime.min.replace(tzinfo=timezone.utc),
+            reverse=True,
+        )
+
+        start_idx = 0
+        if cursor is not None and cursor != "":
+            try:
+                start_idx = max(0, int(cursor))
+            except ValueError:
+                raise InvalidFileException("Cursor không hợp lệ.")
+
+        page = sorted_items[start_idx : start_idx + effective_limit]
+        next_idx = start_idx + len(page)
+        next_cursor = str(next_idx) if next_idx < len(sorted_items) else None
+
+        items: list[dict[str, Any]] = []
+        for item in page:
+            img_id = item.get("imageId") or ""
+            variants = item.get("variants") or {}
+            if item.get("status") == "DONE" and not any(variants.values()) and img_id:
+                variants = self._build_processed_variants(uid=uid, image_id=img_id)
+            original = item.get("original") or {
+                "size": item.get("sizeBytes", 0),
+                "width": item.get("width"),
+                "height": item.get("height"),
+            }
+            items.append(
+                {
+                    "imageId": img_id,
+                    "status": item.get("status", "PENDING"),
+                    "original": {
+                        "size": original.get("size", item.get("sizeBytes", 0)),
+                        "width": original.get("width"),
+                        "height": original.get("height"),
+                    },
+                    "variants": {
+                        "thumbnail": variants.get("thumbnail"),
+                        "medium": variants.get("medium"),
+                        "webp": variants.get("webp"),
+                    },
+                    "processedSize": item.get("processedSize"),
+                    "processingMs": item.get("processingMs"),
+                    "createdAt": item.get("createdAt"),
+                }
+            )
+
+        return {
+            "items": items,
+            "nextCursor": next_cursor,
+        }
+
+    def getDownloadUrl(self, uid: str, image_id: str, variant: str = "webp") -> dict[str, Any]:
+        if variant not in VALID_DOWNLOAD_VARIANTS:
+            raise InvalidFileException(
+                f"Variant '{variant}' không hợp lệ. Chỉ chấp nhận: thumbnail, medium, webp, original."
+            )
+
+        doc = image_repo.get_by_id(image_id)
+        if not doc:
+            raise NotFoundException(f"Không tìm thấy ảnh với imageId='{image_id}'")
+        verifyOwner(doc, uid)
+
+        expires_in = 900
+        if variant == "original":
+            file_name = doc.get("fileName") or doc.get("originalName") or "original"
+            storage_path = doc.get("storagePath") or f"uploads/{uid}/{image_id}/{file_name}"
+            download_url = (
+                f"https://storage.googleapis.com/{settings.FIREBASE_STORAGE_BUCKET}/{storage_path}?expires=15m"
+                if settings.FIREBASE_STORAGE_BUCKET
+                else f"/{storage_path}?expires=15m"
+            )
+            return {"downloadUrl": download_url, "expiresIn": expires_in}
+
+        variants = doc.get("variants") or {}
+        url = variants.get(variant) or doc.get(variant)
+        if not url and doc.get("status") == "DONE":
+            url = self._build_processed_variants(uid=uid, image_id=image_id).get(variant)
+
+        if not url:
+            raise NotFoundException(f"Biến thể '{variant}' chưa sẵn sàng cho ảnh '{image_id}'")
+
+        sep = "&" if "?" in url else "?"
+        return {"downloadUrl": f"{url}{sep}expires=15m", "expiresIn": expires_in}
+
+    def retryImage(self, uid: str, image_id: str) -> dict[str, str]:
+        doc = image_repo.get_by_id(image_id)
+        if not doc:
+            raise NotFoundException(f"Không tìm thấy ảnh với imageId='{image_id}'")
+        verifyOwner(doc, uid)
+
+        if str(doc.get("status", "")).upper() == "DELETED":
+            raise ImageAlreadyDeletedError("Image has already been deleted")
+
+        doc["status"] = "PENDING"
+        doc["currentFolder"] = "upload"
+        doc["updatedAt"] = datetime.now(timezone.utc).isoformat()
+        image_repo.save(doc)
+        return {"status": "PENDING"}
+
+    def getStats(self, db: firestore.Client | None = None) -> dict[str, Any]:
+        now_ts = time.monotonic()
+        if self._stats_cache and (now_ts - self._stats_cache[0]) < STATS_CACHE_TTL_SECONDS:
+            return self._stats_cache[1]
+
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        firestore_db = self._resolve_db(db)
+
+        try:
+            snaps = firestore_db.collection(image_repo.COLLECTION_NAME).stream()
+            docs = [s.to_dict() or {} for s in snaps]
+        except Exception:
+            docs = list(image_repo._memory_fallback.values())
+
+        by_status = {"PENDING": 0, "PROCESSING": 0, "DONE": 0, "FAILED": 0}
+        processing_times: list[float] = []
+        total_orig_size = 0
+        total_proc_size = 0
+        errors_24h = 0
+
+        for d in docs:
+            created_dt = _parse_iso_dt(d.get("createdAt"))
+            if created_dt and created_dt < cutoff:
+                continue
+
+            st = str(d.get("status", "PENDING")).upper()
+            if st in by_status:
+                by_status[st] += 1
+            if st == "FAILED":
+                errors_24h += 1
+
+            proc_ms = d.get("processingMs")
+            if isinstance(proc_ms, (int, float)) and proc_ms > 0:
+                processing_times.append(float(proc_ms))
+
+            orig_size = (d.get("original") or {}).get("size") or d.get("sizeBytes") or 0
+            proc_size = d.get("processedSize") or 0
+            if (
+                isinstance(orig_size, (int, float))
+                and orig_size > 0
+                and isinstance(proc_size, (int, float))
+                and proc_size > 0
+            ):
+                total_orig_size += orig_size
+                total_proc_size += proc_size
+
+        avg_processing_ms = round(sum(processing_times) / len(processing_times)) if processing_times else 0
+        saved_percent = (
+            round(((total_orig_size - total_proc_size) / total_orig_size) * 100, 1)
+            if total_orig_size > 0 and total_proc_size <= total_orig_size
+            else 0.0
+        )
+
+        result = {
+            "byStatus": by_status,
+            "avgProcessingMs": avg_processing_ms,
+            "savedPercent": saved_percent,
+            "errors24h": errors_24h,
+            "window": "24h",
+        }
+        self._stats_cache = (now_ts, result)
+        return result
 
     def confirmCloudinaryUpload(
         self,
@@ -232,18 +466,14 @@ class ImageService:
         db: firestore.Client | None = None,
     ) -> dict[str, Any]:
         if not thumbnail_public_id or not medium_public_id or not webp_public_id:
-            raise InvalidFileException(
-                "Thiếu đủ 3 biến thể: thumbnail, medium, webp."
-            )
+            raise InvalidFileException("Thiếu đủ 3 biến thể: thumbnail, medium, webp.")
 
         checkFile(
             filename=file_name,
             content_type=content_type or "image/jpeg",
             size_bytes=original_size,
         )
-
-        grant_doc = self._get_upload_grant(image_id, db=db)
-        ensure_grant_not_deleted(grant_doc)
+        ensure_grant_not_deleted(self._get_upload_grant(image_id, db=db))
 
         existing = image_repo.get_by_id(image_id)
         if existing and str(existing.get("status", "")).upper() == "DELETED":
@@ -254,8 +484,6 @@ class ImageService:
         thumbnail_url = _normalize_variant_url_or_id(thumbnail_public_id, cloud_name, is_webp=False)
         medium_url = _normalize_variant_url_or_id(medium_public_id, cloud_name, is_webp=False)
         webp_url = _normalize_variant_url_or_id(webp_public_id, cloud_name, is_webp=True)
-
-        medium_pub_id = _extract_public_id_from_value(medium_public_id)
         now = datetime.now(timezone.utc).isoformat()
 
         if existing:
@@ -266,221 +494,107 @@ class ImageService:
                 "imageId": image_id,
                 "ownerId": uid,
                 "provider": "cloudinary",
+                "fileName": file_name,
                 "originalName": file_name,
                 "mimeType": content_type or "image/jpeg",
                 "sizeBytes": original_size,
                 "currentFolder": "processed",
-                "storagePath": f"processed/{uid}/{file_name}",
-                "driveFileId": None,
-                "cloudinaryPublicId": medium_pub_id,
-                "pipelineFolders": {},
+                "storagePath": f"processed/{uid}/{image_id}/full.webp",
                 "createdAt": now,
             }
 
-        doc["status"] = "DONE"
-        doc["currentFolder"] = "processed"
-        doc["processedSize"] = processed_size
-        doc["previewUrl"] = webp_url or medium_url or thumbnail_url
-        doc["thumbnail"] = thumbnail_url
-        doc["medium"] = medium_url
-        doc["webp"] = webp_url
-        doc["variants"] = {
-            "thumbnail": thumbnail_url,
-            "medium": medium_url,
-            "webp": webp_url,
-        }
-        doc["processingMs"] = processing_ms
-        doc["updatedAt"] = now
-
+        doc.update(
+            {
+                "status": "DONE",
+                "currentFolder": "processed",
+                "cloudinaryPublicId": _extract_public_id_from_value(medium_public_id),
+                "original": {"size": original_size, "width": None, "height": None},
+                "processedSize": processed_size,
+                "variants": {
+                    "thumbnail": thumbnail_url,
+                    "medium": medium_url,
+                    "webp": webp_url,
+                },
+                "processingMs": processing_ms,
+                "updatedAt": now,
+            }
+        )
         image_repo.save(doc)
         return doc
 
     def syncExternalImages(self, uid: str, root_folder_id: str | None = None) -> dict[str, int]:
         existing_docs = image_repo.list_by_owner(uid)
         known_drive_ids = {d.get("driveFileId") for d in existing_docs if d.get("driveFileId")}
-        known_cloud_ids = {
-            d.get("cloudinaryPublicId") for d in existing_docs if d.get("cloudinaryPublicId")
-        }
+        known_cloud_ids = {d.get("cloudinaryPublicId") for d in existing_docs if d.get("cloudinaryPublicId")}
 
         added_drive = 0
         added_cloudinary = 0
         now = datetime.now(timezone.utc).isoformat()
 
         try:
-            drive_files = google_drive_service.list_all_pipeline_images(uid, root_folder_id)
-            for df in drive_files:
+            for df in google_drive_service.list_all_pipeline_images(uid, root_folder_id):
                 d_id = df["driveFileId"]
                 if d_id in known_drive_ids:
                     continue
-                img_id = f"drive_{d_id}"
                 preview = f"/images/preview/{d_id}"
-                doc = {
-                    "imageId": img_id,
-                    "ownerId": uid,
-                    "provider": "google_drive",
-                    "originalName": df["name"],
-                    "mimeType": df["mimeType"],
-                    "sizeBytes": df["sizeBytes"],
-                    "status": df["status"],
-                    "currentFolder": df["stage"],
-                    "storagePath": f"{df['stage']}/{uid}/{df['name']}",
-                    "driveFileId": d_id,
-                    "cloudinaryPublicId": None,
-                    "previewUrl": preview,
-                    "pipelineFolders": df["pipelineFolders"],
-                    "variants": {
-                        "thumbnail": preview if df["stage"] == "processed" else None,
-                        "medium": preview if df["stage"] == "processed" else None,
-                        "webp": preview if df["stage"] == "processed" else None,
-                    },
-                    "processingMs": None,
-                    "createdAt": df.get("createdTime") or now,
-                    "updatedAt": df.get("modifiedTime") or now,
-                }
-                image_repo.save(doc)
+                image_repo.save(
+                    {
+                        "imageId": f"drive_{d_id}",
+                        "ownerId": uid,
+                        "provider": "google_drive",
+                        "fileName": df["name"],
+                        "originalName": df["name"],
+                        "mimeType": df["mimeType"],
+                        "sizeBytes": df["sizeBytes"],
+                        "status": df["status"],
+                        "currentFolder": df["stage"],
+                        "storagePath": f"{df['stage']}/{uid}/{df['name']}",
+                        "driveFileId": d_id,
+                        "variants": {
+                            "thumbnail": preview if df["stage"] == "processed" else None,
+                            "medium": preview if df["stage"] == "processed" else None,
+                            "webp": preview if df["stage"] == "processed" else None,
+                        },
+                        "processedSize": None,
+                        "processingMs": None,
+                        "createdAt": df.get("createdTime") or now,
+                        "updatedAt": df.get("modifiedTime") or now,
+                    }
+                )
                 known_drive_ids.add(d_id)
                 added_drive += 1
         except Exception:
             pass
 
-        cloud_files = cloudinary_service.list_images(prefix=f"uploads/{uid}")
-        if not cloud_files:
-            cloud_files = cloudinary_service.list_images(prefix="")
-
+        cloud_files = cloudinary_service.list_images(prefix=f"uploads/{uid}") or cloudinary_service.list_images(prefix="")
         for cf in cloud_files:
             pub_id = cf["publicId"]
             if pub_id in known_cloud_ids:
                 continue
-            img_id = pub_id.split("/")[-1]
-            doc = {
-                "imageId": img_id,
-                "ownerId": uid,
-                "provider": "cloudinary",
-                "originalName": cf["filename"],
-                "mimeType": cf["mimeType"],
-                "sizeBytes": cf["sizeBytes"],
-                "status": "DONE",
-                "currentFolder": "processed",
-                "storagePath": f"processed/{uid}/{cf['filename']}",
-                "driveFileId": None,
-                "cloudinaryPublicId": pub_id,
-                "previewUrl": cf["secureUrl"],
-                "pipelineFolders": {},
-                "variants": cf["variants"],
-                "processingMs": None,
-                "createdAt": cf.get("createdAt") or now,
-                "updatedAt": now,
-            }
-            image_repo.save(doc)
+            image_repo.save(
+                {
+                    "imageId": pub_id.split("/")[-1],
+                    "ownerId": uid,
+                    "provider": "cloudinary",
+                    "fileName": cf["filename"],
+                    "originalName": cf["filename"],
+                    "mimeType": cf["mimeType"],
+                    "sizeBytes": cf["sizeBytes"],
+                    "status": "DONE",
+                    "currentFolder": "processed",
+                    "storagePath": f"processed/{uid}/{cf['filename']}",
+                    "cloudinaryPublicId": pub_id,
+                    "variants": cf["variants"],
+                    "processedSize": None,
+                    "processingMs": None,
+                    "createdAt": cf.get("createdAt") or now,
+                    "updatedAt": now,
+                }
+            )
             known_cloud_ids.add(pub_id)
             added_cloudinary += 1
 
-        return {
-            "syncedFromGoogleDrive": added_drive,
-            "syncedFromCloudinary": added_cloudinary,
-        }
-
-    def getImage(self, uid: str, image_id: str) -> dict[str, Any]:
-        doc = image_repo.get_by_id(image_id)
-        if not doc:
-            raise NotFoundException(f"Không tìm thấy ảnh với imageId='{image_id}'")
-        verifyOwner(doc, uid)
-        return doc
-
-    def _normalize_gallery_item(self, raw: dict[str, Any]) -> dict[str, Any]:
-        variants = raw.get("variants") if isinstance(raw.get("variants"), dict) else {}
-        image_id = raw.get("imageId") or raw.get("id") or ""
-        drive_file_id = raw.get("driveFileId") or raw.get("drive_file_id")
-
-        thumbnail = raw.get("thumbnail") or variants.get("thumbnail") or variants.get("thumb")
-        medium = raw.get("medium") or variants.get("medium")
-        webp = raw.get("webp") or variants.get("webp") or variants.get("full")
-
-        preview_url = (
-            raw.get("previewUrl")
-            or webp
-            or medium
-            or thumbnail
-            or raw.get("url")
-            or (f"/images/preview/{drive_file_id}" if drive_file_id else None)
-        )
-
-        return {
-            **raw,
-            "id": image_id,
-            "imageId": image_id,
-            "filename": raw.get("filename") or raw.get("originalName") or raw.get("name") or image_id,
-            "driveFileId": drive_file_id,
-            "thumbnail": thumbnail,
-            "medium": medium,
-            "webp": webp,
-            "previewUrl": preview_url,
-            "variants": {
-                "thumbnail": thumbnail,
-                "medium": medium,
-                "webp": webp,
-            },
-        }
-
-    def listImages(
-        self,
-        uid: str,
-        auto_sync: bool = False,
-        root_folder_id: str | None = None,
-        cursor: str | None = None,
-        limit: int = 50,
-    ) -> dict[str, Any]:
-        if auto_sync:
-            self.syncExternalImages(uid=uid, root_folder_id=root_folder_id)
-
-        raw_items = image_repo.list_by_owner(uid)
-        all_items = [self._normalize_gallery_item(item) for item in raw_items if isinstance(item, dict)]
-
-        start_idx = 0
-        if cursor:
-            try:
-                start_idx = max(0, int(cursor))
-            except ValueError:
-                start_idx = 0
-
-        paged_items = all_items[start_idx : start_idx + limit]
-        next_idx = start_idx + len(paged_items)
-        has_more = next_idx < len(all_items)
-        next_cursor = str(next_idx) if has_more else None
-
-        return {
-            "ownerId": uid,
-            "total": len(all_items),
-            "items": paged_items,
-            "images": paged_items,
-            "nextCursor": next_cursor,
-            "hasMore": has_more,
-        }
-
-    def _extract_drive_file_id(self, doc: dict[str, Any], image_id: str) -> str | None:
-        raw_id = doc.get("driveFileId") or doc.get("drive_file_id")
-        if isinstance(raw_id, str) and raw_id.strip():
-            return raw_id.strip()
-        if image_id.startswith("drive_") and len(image_id) > len("drive_"):
-            return image_id[len("drive_") :].strip()
-        return None
-
-    def _collect_cloudinary_public_ids(self, doc: dict[str, Any], image_id: str) -> list[str]:
-        """Lấy public_id từ cả biến thể mới (thumbnail/medium/webp) lẫn biến thể cũ (thumb/medium/full)."""
-        ids = extract_three_public_ids(doc, image_id)
-        variants = doc.get("variants") if isinstance(doc.get("variants"), dict) else {}
-
-        extra_candidates: list[str] = []
-        for key in ("thumbnail", "medium", "webp", "thumb", "full"):
-            val = doc.get(key) or variants.get(key)
-            if isinstance(val, str) and val.strip():
-                extra_candidates.append(_extract_public_id_from_value(val))
-
-        merged: list[str] = []
-        for item in [*ids, *extra_candidates]:
-            if item and item not in merged:
-                merged.append(item)
-        return merged or [image_id]
+        return {"syncedFromGoogleDrive": added_drive, "syncedFromCloudinary": added_cloudinary}
 
     def delete_image(self, uid: str, image_id: str, db: firestore.Client | None = None) -> None:
         firestore_db = self._resolve_db(db)
@@ -493,51 +607,29 @@ class ImageService:
         if doc.get("ownerId") != uid:
             raise ForbiddenImageError("Forbidden")
 
-        provider = (doc.get("provider") or "").strip().lower()
-
+        provider = (doc.get("provider") or "cloudinary").strip().lower()
         if provider == "cloudinary":
-            public_ids = self._collect_cloudinary_public_ids(doc, image_id)
+            public_ids = extract_three_public_ids(doc, image_id)
             delete_resources(public_ids=public_ids)
 
             batch = firestore_db.batch()
             batch.delete(image_ref)
-
             for pid in public_ids:
-                asset_ref = firestore_db.collection("cloudinaryAssets").document(asset_doc_id(pid))
-                batch.delete(asset_ref)
-
-            grant_ref = firestore_db.collection("uploadGrants").document(image_id)
+                batch.delete(firestore_db.collection("cloudinaryAssets").document(asset_doc_id(pid)))
             batch.set(
-                grant_ref,
-                {
-                    "status": "DELETED",
-                    "deletedAt": datetime.now(timezone.utc).isoformat(),
-                },
+                firestore_db.collection("uploadGrants").document(image_id),
+                {"status": "DELETED", "deletedAt": datetime.now(timezone.utc).isoformat()},
                 merge=True,
             )
             batch.commit()
             return
 
         if provider in {"google_drive", "drive"}:
-            drive_file_id = self._extract_drive_file_id(doc, image_id)
+            drive_file_id = doc.get("driveFileId") or doc.get("drive_file_id")
             if not drive_file_id:
                 raise AdminUnavailable("Missing Google Drive fileId")
-
             google_drive_service.delete_file(uid=uid, file_id=drive_file_id)
-
-            batch = firestore_db.batch()
-            batch.delete(image_ref)
-            grant_ref = firestore_db.collection("uploadGrants").document(image_id)
-            if grant_ref.get().exists:
-                batch.set(
-                    grant_ref,
-                    {
-                        "status": "DELETED",
-                        "deletedAt": datetime.now(timezone.utc).isoformat(),
-                    },
-                    merge=True,
-                )
-            batch.commit()
+            image_ref.delete()
             return
 
         raise UnsupportedProviderError("Unsupported provider")
