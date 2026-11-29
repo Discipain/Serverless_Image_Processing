@@ -101,6 +101,20 @@ def _parse_iso_dt(value: Any) -> datetime | None:
     return None
 
 
+def _build_original_meta(doc: dict[str, Any]) -> dict[str, Any]:
+    raw_orig = doc.get("original") if isinstance(doc.get("original"), dict) else {}
+    size = raw_orig.get("size") if raw_orig.get("size") is not None else doc.get("sizeBytes", 0)
+    result: dict[str, Any] = {"size": size}
+
+    width = raw_orig.get("width") if raw_orig.get("width") is not None else doc.get("width")
+    height = raw_orig.get("height") if raw_orig.get("height") is not None else doc.get("height")
+    if width is not None:
+        result["width"] = width
+    if height is not None:
+        result["height"] = height
+    return result
+
+
 def _normalize_variant_url_or_id(value: str, cloud_name: str, is_webp: bool = False) -> str:
     val = value.strip()
     if val.startswith("http://") or val.startswith("https://"):
@@ -215,11 +229,7 @@ class ImageService:
             "status": "PENDING",
             "currentFolder": "upload",
             "storagePath": original_key,
-            "original": {
-                "size": resolved_size,
-                "width": None,
-                "height": None,
-            },
+            "original": {"size": resolved_size},
             "variants": {
                 "thumbnail": None,
                 "medium": None,
@@ -254,20 +264,10 @@ class ImageService:
         if doc.get("status") == "DONE" and not any(variants.values()):
             variants = self._build_processed_variants(uid=uid, image_id=image_id)
 
-        original = doc.get("original") or {
-            "size": doc.get("sizeBytes", 0),
-            "width": doc.get("width"),
-            "height": doc.get("height"),
-        }
-
         return {
             "imageId": doc.get("imageId", image_id),
             "status": doc.get("status", "PENDING"),
-            "original": {
-                "size": original.get("size", doc.get("sizeBytes", 0)),
-                "width": original.get("width"),
-                "height": original.get("height"),
-            },
+            "original": _build_original_meta(doc),
             "variants": {
                 "thumbnail": variants.get("thumbnail"),
                 "medium": variants.get("medium"),
@@ -310,20 +310,11 @@ class ImageService:
             variants = item.get("variants") or {}
             if item.get("status") == "DONE" and not any(variants.values()) and img_id:
                 variants = self._build_processed_variants(uid=uid, image_id=img_id)
-            original = item.get("original") or {
-                "size": item.get("sizeBytes", 0),
-                "width": item.get("width"),
-                "height": item.get("height"),
-            }
             items.append(
                 {
                     "imageId": img_id,
                     "status": item.get("status", "PENDING"),
-                    "original": {
-                        "size": original.get("size", item.get("sizeBytes", 0)),
-                        "width": original.get("width"),
-                        "height": original.get("height"),
-                    },
+                    "original": _build_original_meta(item),
                     "variants": {
                         "thumbnail": variants.get("thumbnail"),
                         "medium": variants.get("medium"),
@@ -508,7 +499,7 @@ class ImageService:
                 "status": "DONE",
                 "currentFolder": "processed",
                 "cloudinaryPublicId": _extract_public_id_from_value(medium_public_id),
-                "original": {"size": original_size, "width": None, "height": None},
+                "original": {"size": original_size},
                 "processedSize": processed_size,
                 "variants": {
                     "thumbnail": thumbnail_url,
