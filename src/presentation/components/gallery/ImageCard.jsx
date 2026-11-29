@@ -52,8 +52,11 @@ function MockThumb({ model }) {
   );
 }
 
-/** `image`: model MOCK cũ (có originalPath) hoặc GalleryImage từ Backend. */
-export function ImageCard({ image }) {
+/**
+ * `image`: model MOCK cũ (có originalPath) hoặc GalleryImage từ Backend.
+ * `onDelete` (tùy chọn, chỉ Gallery REAL truyền): có thì hiện nút Xóa; `deleting` vô hiệu hóa nút; `deleteError` = { message, retryable }.
+ */
+export function ImageCard({ image, onDelete = null, deleting = false, deleteError = null }) {
   const model = toCardModel(image);
 
   return (
@@ -94,6 +97,26 @@ export function ImageCard({ image }) {
 
         {model.status === IMAGE_STATUS.FAILED && model.errorReason && (
           <p className="image-card__error">Lý do: {model.errorReason}</p>
+        )}
+
+        {onDelete && (
+          <div className="image-card__actions">
+            {deleteError && (
+              <p className="image-card__error" role="alert">
+                {deleteError.message}
+              </p>
+            )}
+            <button
+              type="button"
+              className="btn btn--danger btn--sm"
+              onClick={() => onDelete({ imageId: model.imageId, name: model.name })}
+              disabled={deleting}
+              aria-busy={deleting ? 'true' : undefined}
+              aria-label={`${deleting ? 'Đang xóa' : 'Xóa'} ảnh ${model.name}`}
+            >
+              {deleting ? 'Đang xóa…' : deleteError?.retryable ? 'Thử xóa lại' : 'Xóa'}
+            </button>
+          </div>
         )}
       </div>
     </article>

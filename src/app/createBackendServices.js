@@ -14,6 +14,7 @@ import { createMockBackendApi } from '../infrastructure/mock/mockBackendApi';
 import { createConfirmCloudinaryUpload } from '../application/usecases/confirmCloudinaryUpload';
 import { createListGalleryImages } from '../application/usecases/listGalleryImages';
 import { createGetGalleryImage } from '../application/usecases/getGalleryImage';
+import { createDeleteGalleryImage } from '../application/usecases/deleteGalleryImage';
 
 /**
  * @param {Object} [options]  (ứng dụng gọi không đối số chỉ cho chế độ mock; real cần getIdToken)
@@ -49,6 +50,8 @@ export function createBackendServices({
       // INT-3A: đọc Gallery (GET /images, GET /images/{id}). CHƯA nối vào GalleryPage (vẫn dùng MOCK riêng của trang).
       listGalleryImages: createListGalleryImages({ backendApi }),
       getGalleryImage: createGetGalleryImage({ backendApi }),
+      // DELETE /images/{imageId} (CONTRACT signed mục 7).
+      deleteGalleryImage: createDeleteGalleryImage({ backendApi }),
     }),
   });
 }

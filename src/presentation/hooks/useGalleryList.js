@@ -4,6 +4,7 @@ import { createGalleryController, EMPTY_GALLERY_STATE, GALLERY_STATUS } from './
 const subscribeNone = () => () => {};
 const getEmpty = () => EMPTY_GALLERY_STATE;
 const noop = () => Promise.resolve(false);
+const noRemove = () => false;
 
 /**
  * Gallery REAL có phân trang. Trả về { ownerId, status, items, nextCursor, hasMore, loadingMore, error, loadMoreError,
@@ -36,6 +37,8 @@ export function useGalleryList({ ownerId, listPage, pageSize } = {}) {
       loading: snapshot.status === GALLERY_STATUS.LOADING,
       loadMore: controller ? controller.loadMore : noop,
       reload: controller ? controller.reload : noop,
+      // Gỡ ảnh đã xóa khỏi lưới, không tải lại trang (xem galleryListController.removeItem).
+      removeItem: controller ? controller.removeItem : noRemove,
     }),
     [snapshot, controller],
   );

@@ -52,6 +52,8 @@ export function createGalleryController({ ownerId, listPage, pageSize = PAGE_SIZ
   let startScheduled = false;
   let moreInFlight = false;
   const aborters = new Set();
+  const removedIds = new Set(); // ảnh đã xóa trong phiên của controller này: không bao giờ hiện lại
+  const notRemoved = (items) => items.filter((item) => !removedIds.has(item.imageId));
 
   function set(patch) {
     state = Object.freeze({ ...state, ...patch });
@@ -76,7 +78,7 @@ export function createGalleryController({ ownerId, listPage, pageSize = PAGE_SIZ
       if (myEpoch !== epoch) return; // đã reload/dừng/đổi user: bỏ qua
       set({
         status: GALLERY_STATUS.READY,
-        items: Object.freeze([...page.items]),
+        items: Object.freeze(notRemoved(page.items)),
         nextCursor: page.nextCursor,
         hasMore: page.hasMore,
         error: null,
@@ -135,7 +137,7 @@ export function createGalleryController({ ownerId, listPage, pageSize = PAGE_SIZ
         throw invalidResponse('Backend trả lại đúng cursor cũ; dừng tải thêm để tránh lặp vô hạn.');
       }
       const seen = new Set(state.items.map((item) => item.imageId));
-      const fresh = page.items.filter((item) => !seen.has(item.imageId)); // không ghép trùng imageId
+      const fresh = notRemoved(page.items).filter((item) => !seen.has(item.imageId)); // không ghép trùng imageId, không hiện lại ảnh đã xóa
       set({ items: Object.freeze([...state.items, ...fresh]), nextCursor: page.nextCursor, hasMore: page.hasMore, loadingMore: false });
       return true;
     } catch (error) {
@@ -159,5 +161,21 @@ export function createGalleryController({ ownerId, listPage, pageSize = PAGE_SIZ
     void fetchFirst(epoch);
   }
 
-  return Object.freeze({ ownerId, subscribe, getSnapshot: () => state, loadMore, reload });
+  /**
+   * Gỡ MỘT ảnh khỏi danh sách đang hiển thị sau khi Backend xác nhận đã xóa (204) hoặc báo không còn tồn tại (404).
+   * KHÔNG tải lại trang, KHÔNG đụng cursor (cursor của Backend dựa trên giá trị createdAt+imageId nên vẫn hợp lệ khi ảnh mốc bị xóa).
+   * imageId được ghi nhớ để response đang bay (reload/loadMore lấy trước lúc xóa) không làm ảnh "sống lại".
+   * Nếu danh sách đã tải trở nên rỗng mà Backend còn trang sau => tự tải trang tiếp, tránh hiện nhầm "Chưa có ảnh nào".
+   * @returns {boolean} true nếu có ảnh bị gỡ khỏi danh sách hiện tại
+   */
+  function removeItem(imageId) {
+    if (typeof imageId !== 'string' || imageId === '') return false;
+    removedIds.add(imageId);
+    if (!state.items.some((item) => item.imageId === imageId)) return false;
+    set({ items: Object.freeze(state.items.filter((item) => item.imageId !== imageId)) });
+    if (state.items.length === 0 && state.status === GALLERY_STATUS.READY && state.hasMore) void loadMore();
+    return true;
+  }
+
+  return Object.freeze({ ownerId, subscribe, getSnapshot: () => state, loadMore, reload, removeItem });
 }

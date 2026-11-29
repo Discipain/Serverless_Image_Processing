@@ -37,6 +37,7 @@ export const MOCK_BACKEND_SCENARIOS = Object.freeze({
   NETWORK: 'network', // mất mạng
   TIMEOUT: 'timeout', // quá thời gian chờ
   INVALID_RESPONSE: 'invalid-response', // trả kết quả KHÔNG phải DONE (kiểm tra Application không tin mù quáng)
+  DELETE_UNAVAILABLE: 'delete-unavailable', // DELETE: 503 { detail: 'Delete unavailable' } (Cloudinary lỗi, ảnh giữ nguyên)
 });
 
 // Bản sao ĐỘC LẬP của luật CONTRACT (không import từ Domain) để bắt lỗi nếu payload dựng sai.
@@ -128,6 +129,9 @@ export function createMockBackendApi({
 } = {}) {
   const store = new Map(); // imageId -> kết quả DONE đầu tiên (không ghi đè)
   const attempts = new Map(); // imageId -> số lần gọi confirm
+  const deleted = new Set(); // imageId đã xóa (MOCK): không còn trong GET /images, GET /images/{id}; xóa lại => 404
+  let deleteCalls = 0;
+  const visible = (item) => item && !deleted.has(item.imageId);
   const S = MOCK_BACKEND_SCENARIOS;
 
   // Lỗi theo kịch bản cho Gallery (cùng bộ lỗi với confirm). SUCCESS và INVALID_RESPONSE không ném ở đây.
@@ -205,7 +209,7 @@ export function createMockBackendApi({
         if (!m) throw errorFromHttp(400, 'Invalid cursor', { subject: 'yêu cầu tải ảnh' });
         offset = Number(m[1]);
       }
-      const mine = galleryItems.filter((item) => item?.ownerId === ownerId);
+      const mine = galleryItems.filter((item) => visible(item) && item.ownerId === ownerId);
       const items = mine.slice(offset, offset + size);
       const hasMore = offset + size < mine.length;
       const body =
@@ -220,16 +224,36 @@ export function createMockBackendApi({
       buildImagePath(imageId);
       await wait(latencyMs, signal);
       await throwScenarioError(getScenario());
-      const found = galleryItems.find((item) => item?.imageId === imageId);
+      const found = galleryItems.find((item) => visible(item) && item.imageId === imageId);
       if (!found) throw errorFromHttp(404, 'Image not found', { subject: 'yêu cầu tải ảnh' });
       if (found.ownerId !== ownerId) throw errorFromHttp(403, 'Forbidden', { subject: 'yêu cầu tải ảnh' });
       return mapGalleryDetail(getScenario() === S.INVALID_RESPONSE ? { imageId, status: 'DONE?' } : found, imageId, { isMock: true });
+    },
+
+    // DELETE /images/{imageId} (MOCK, CONTRACT signed mục 7): thứ tự kiểm tra giống Backend — 404 -> 403 -> provider -> 503.
+    // Lỗi (kể cả 503) KHÔNG xóa gì (mô phỏng "doc Firestore giữ nguyên"). Thành công thì ảnh biến mất khỏi list/detail.
+    async deleteImage(imageId, { signal } = {}) {
+      buildImagePath(imageId);
+      deleteCalls += 1;
+      await wait(latencyMs, signal);
+      const scenario = getScenario();
+      await throwScenarioError(scenario);
+      const subject = { subject: 'yêu cầu xóa ảnh' };
+      const found = galleryItems.find((item) => visible(item) && item.imageId === imageId);
+      if (!found) throw errorFromHttp(404, 'Image not found', subject);
+      if (found.ownerId !== ownerId) throw errorFromHttp(403, 'Forbidden', subject);
+      if (String(found.provider ?? '').toLowerCase() !== 'cloudinary') throw errorFromHttp(400, 'Unsupported provider', subject);
+      if (scenario === S.DELETE_UNAVAILABLE) throw errorFromHttp(503, 'Delete unavailable', subject);
+      deleted.add(imageId);
+      return Object.freeze({ imageId, deleted: true, isMock: true });
     },
 
     /** Chỉ để kiểm thử/chẩn đoán, không thuộc port. */
     debug: {
       storedCount: () => store.size,
       attemptsFor: (imageId) => attempts.get(imageId) ?? 0,
+      deleteCalls: () => deleteCalls,
+      isDeleted: (imageId) => deleted.has(imageId),
     },
   };
 }

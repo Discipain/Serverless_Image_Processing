@@ -7,7 +7,8 @@ tests/
   README.md
   manual/   cloudinary-check.html, cloudinaryCheck.js     (kiểm thử thủ công H2)
   smoke/    smoke.mjs (H1), h2-smoke.mjs, h3a-smoke.mjs, h4a-smoke.mjs, int3a-gallery-smoke.mjs, int3b-gallery-ui-smoke.mjs,
-            int3c1-provider-smoke.mjs, h4b4-signed-upload-smoke.mjs (+ h4b4-harness.mjs: Backend/Cloudinary/auth GIẢ dùng chung), h4b5-upload-mode-smoke.mjs
+            int3c1-provider-smoke.mjs, h4b4-signed-upload-smoke.mjs (+ h4b4-harness.mjs: Backend/Cloudinary/auth GIẢ dùng chung), h4b5-upload-mode-smoke.mjs,
+            int4-delete-smoke.mjs
 ```
 
 ## manual/ — trang kiểm thử thủ công H2 (Cloudinary)
@@ -35,6 +36,7 @@ test là chuỗi giả. Không gọi Cloudinary, Backend hay Firebase thật.
 | `int3c1-provider-smoke.mjs` | INT-3C.1 (F1): thiếu `GalleryServicesContext.Provider` — MOCK có cảnh báo; REAL/giá trị lạ -> lỗi cấu hình, không MOCK | `PASSED: 125`, `FAILED: 0` |
 | `h4b4-signed-upload-smoke.mjs` | H4B-4: Signed Upload (authorize -> upload có chữ ký -> confirm) qua DI: kiểm tra response authorize, uploader ký, retry/TTL/partial/existing, đổi UID, không fallback, không nối vào ứng dụng | `PASSED: 398`, `FAILED: 0` |
 | `h4b5-upload-mode-smoke.mjs` | H4B-5: chọn MOCK/REAL theo `VITE_UPLOAD_MODE` (bảng điều kiện), thiếu Provider, `uploadFlowController` (single-flight, retry thủ công, Retry-After, bắt đầu lại, hủy, đổi UID/đăng xuất/đăng nhập lại, response muộn), giao diện (SSR), Gallery không bị ảnh hưởng, không rò chữ ký/token | `PASSED: 280`, `FAILED: 0` |
+| `int4-delete-smoke.mjs` | INT-4: xóa ảnh `DELETE /images/{imageId}` (CONTRACT signed mục 7): request (Bearer, không body/uid, 401 làm mới token 1 lần), bảng lỗi 400/401/403/404/503/mạng, MOCK Backend, hộp thoại xác nhận + single-flight + response muộn (`imageDeleteController`), gỡ ảnh khỏi lưới không reload (`removeItem`), giao diện (SSR) | `PASSED: 111`, `FAILED: 0` |
 
 `int3a-gallery-smoke.mjs` dùng "Backend giả" mô phỏng ngữ nghĩa Backend thật (uid từ token, cursor mờ, JSON dạng Firestore) và
 **chặn mọi fetch/XHR toàn cục** (đếm = 0 là điều kiện đạt). Bản thân nó KHÔNG chứng minh tích hợp với Backend thật.
@@ -68,6 +70,7 @@ node tests/smoke/int3b-gallery-ui-smoke.mjs .
 node tests/smoke/int3c1-provider-smoke.mjs .
 node tests/smoke/h4b4-signed-upload-smoke.mjs .
 node tests/smoke/h4b5-upload-mode-smoke.mjs .
+node tests/smoke/int4-delete-smoke.mjs .
 ```
 
 Tham số cuối `.` là thư mục gốc dự án. Mã thoát 0 và dòng `FAILED: 0` là đạt; test lỗi sẽ in `✗ <tên kiểm tra>` và thoát mã 1.
