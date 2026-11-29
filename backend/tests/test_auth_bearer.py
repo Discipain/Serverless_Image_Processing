@@ -104,7 +104,7 @@ def test_real_verifier_delegates_to_firebase_admin(monkeypatch):
 
     calls = []
     monkeypatch.setattr(auth_module, "_ensure_firebase_app", lambda: calls.append("init"))
-    monkeypatch.setattr(fb_auth, "verify_id_token", lambda token: calls.append(("verify", token)) or {"uid": "u1"})
+    monkeypatch.setattr(fb_auth, "verify_id_token", lambda token, **kwargs: calls.append(("verify", token)) or {"uid": "u1"})
 
     assert REAL_VERIFY("the-token") == {"uid": "u1"}
     assert calls == ["init", ("verify", "the-token")]

@@ -198,7 +198,7 @@ def test_real_path_token_errors_are_401(client, monkeypatch, exc):
 def test_real_path_firebase_admin_initialisation_failure_is_503(client, monkeypatch, caplog, exc):
     caplog.set_level(logging.DEBUG, logger="app.auth")
     called = []
-    real_verifier(monkeypatch, init=raising(exc), verify=lambda token: called.append(token))
+    real_verifier(monkeypatch, init=raising(exc), verify=lambda token, **kwargs: called.append(token))
     res = confirm(client)
     assert res.status_code == 503 and res.json() == UNAVAILABLE
     assert called == []  # không đi tiếp tới verify khi khởi tạo đã hỏng
@@ -207,7 +207,7 @@ def test_real_path_firebase_admin_initialisation_failure_is_503(client, monkeypa
 
 
 def test_real_path_unexpected_initialisation_error_is_not_blindly_503(client, monkeypatch):
-    real_verifier(monkeypatch, init=raising(RuntimeError("lỗi lạ")), verify=lambda token: {"uid": "u"})
+    real_verifier(monkeypatch, init=raising(RuntimeError("lỗi lạ")), verify=lambda token, **kwargs: {"uid": "u"})
     res = confirm(client)
     assert res.status_code == 401 and res.json() == MISSING  # chỉ các lỗi cấu hình ĐÃ BIẾT mới thành 503
 
@@ -215,7 +215,7 @@ def test_real_path_unexpected_initialisation_error_is_not_blindly_503(client, mo
 @pytest.mark.parametrize("project_id", ["", "   ", None])
 def test_missing_project_id_is_a_backend_configuration_error_503(client, monkeypatch, project_id):
     calls = []
-    real_verifier(monkeypatch, init=lambda: calls.append("init"), verify=lambda token: calls.append("verify") or {"uid": "u"})
+    real_verifier(monkeypatch, init=lambda: calls.append("init"), verify=lambda token, **kwargs: calls.append("verify") or {"uid": "u"})
     monkeypatch.setattr(settings, "FIREBASE_PROJECT_ID", project_id)
     res = confirm(client)
     assert res.status_code == 503 and res.json() == UNAVAILABLE
@@ -232,7 +232,7 @@ def test_malformed_credentials_file_through_the_real_initialiser_is_503(client, 
     monkeypatch.setattr(firebase_admin, "_apps", {})  # coi như chưa khởi tạo
     monkeypatch.setattr(settings, "FIREBASE_CREDENTIALS_FILE", str(bad))
     monkeypatch.setattr(auth_module, "_verify_id_token", REAL_VERIFY)
-    monkeypatch.setattr(fb_auth, "verify_id_token", lambda token: {"uid": "u"})
+    monkeypatch.setattr(fb_auth, "verify_id_token", lambda token, **kwargs: {"uid": "u"})
 
     res = confirm(client)
 
@@ -245,7 +245,7 @@ def test_malformed_credentials_file_through_the_real_initialiser_is_503(client, 
 @pytest.mark.usefixtures("legacy_upload_compat")  # H4B-7B.2: đường LEGACY phải được bật tường minh (mặc định mới là "disabled")
 def test_valid_adc_and_valid_token_resolve_the_right_uid(client, monkeypatch, fresh_store):
     seen = []
-    real_verifier(monkeypatch, verify=lambda token: seen.append(token) or {"uid": "uid-from-token", "sub": "uid-from-token"})
+    real_verifier(monkeypatch, verify=lambda token, **kwargs: seen.append(token) or {"uid": "uid-from-token", "sub": "uid-from-token"})
     res = client.post(URL, headers={"Authorization": "Bearer valid-looking-token"}, json=minimal_payload())
     assert res.status_code == 200
     assert res.json()["ownerId"] == "uid-from-token"
@@ -254,7 +254,7 @@ def test_valid_adc_and_valid_token_resolve_the_right_uid(client, monkeypatch, fr
 
 
 def test_valid_adc_and_valid_token_work_for_gallery_without_touching_cloudinary(client, monkeypatch):
-    real_verifier(monkeypatch, verify=lambda token: {"uid": "uid-gallery"})
+    real_verifier(monkeypatch, verify=lambda token, **kwargs: {"uid": "uid-gallery"})
     res = client.get("/images", headers={"Authorization": "Bearer valid-looking-token"})
     assert res.status_code == 200
     assert res.json() == {"items": [], "nextCursor": None, "hasMore": False}  # CONTRACT mục 5 (INT-2)
@@ -262,7 +262,7 @@ def test_valid_adc_and_valid_token_work_for_gallery_without_touching_cloudinary(
 
 @pytest.mark.usefixtures("legacy_upload_compat")  # H4B-7B.2: đường LEGACY phải được bật tường minh (mặc định mới là "disabled")
 def test_x_user_id_still_cannot_replace_a_token_when_the_auth_service_is_up(client, monkeypatch):
-    real_verifier(monkeypatch, verify=lambda token: {"uid": "uid-real"})
+    real_verifier(monkeypatch, verify=lambda token, **kwargs: {"uid": "uid-real"})
     res = client.post(URL, headers={"Authorization": "Bearer t", "X-User-Id": "attacker"}, json=minimal_payload())
     assert res.status_code == 200 and res.json()["ownerId"] == "uid-real"
 

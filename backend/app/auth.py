@@ -86,7 +86,61 @@ def _verify_id_token(id_token: str) -> dict:
     from firebase_admin import auth as firebase_auth
 
     _initialize_firebase_admin()
-    return firebase_auth.verify_id_token(id_token)
+    return firebase_auth.verify_id_token(id_token, clock_skew_seconds=settings.FIREBASE_CLOCK_SKEW_SECONDS)
+
+
+# Mã lý do CỐ ĐỊNH suy từ thông điệp của firebase-admin/google-auth. Chỉ ghi mã này vào log, KHÔNG chép nguyên thông điệp
+# (có thể chứa giá trị claim do client gửi). Thứ tự quan trọng: mẫu cụ thể đứng trước.
+_REJECTION_REASONS = (
+    ("used too early", "token_used_too_early"),
+    ("expired", "token_expired"),
+    ("revoked", "token_revoked"),
+    ("disabled", "user_disabled"),
+    ('"aud"', "incorrect_audience"),
+    ('"iss"', "incorrect_issuer"),
+    ("signature", "invalid_signature"),
+    ('"kid"', "unknown_key_id"),
+    ("auth_time", "invalid_auth_time"),
+    ('"sub"', "invalid_subject"),
+    ("segments", "malformed_token"),
+    ("illegal", "malformed_token"),
+    ("could not", "malformed_token"),
+    ("decode", "malformed_token"),
+    ("non-empty string", "malformed_token"),
+)
+
+
+def _rejection_reason(exc: BaseException) -> str:
+    from firebase_admin import auth as firebase_auth
+
+    if isinstance(exc, firebase_auth.ExpiredIdTokenError):
+        return "token_expired"
+    if isinstance(exc, firebase_auth.RevokedIdTokenError):
+        return "token_revoked"
+    message = str(exc).lower()
+    for needle, reason in _REJECTION_REASONS:
+        if needle in message:
+            return reason
+    return "unclassified"
+
+
+def _token_timing(id_token: str) -> str:
+    """`iat`/`exp` (CHƯA xác minh) so với đồng hồ server, dạng số giây. Chỉ để chẩn đoán lệch giờ; không ghi token hay claim khác."""
+    import time
+
+    from google.auth import jwt as google_jwt
+
+    try:
+        claims = google_jwt.decode(id_token, verify=False)
+    except Exception:  # token rác: không có thông tin thời gian
+        return "timing=unavailable"
+    now = int(time.time())
+    parts = []
+    for claim in ("iat", "exp"):
+        value = claims.get(claim) if isinstance(claims, dict) else None
+        if isinstance(value, int) and not isinstance(value, bool):
+            parts.append(f"{claim}_minus_server_s={value - now:+d}")
+    return " ".join(parts) or "timing=unavailable"
 
 
 def _is_service_unavailable(exc: BaseException) -> bool:
@@ -107,12 +161,21 @@ def get_current_uid(authorization: str | None = Header(default=None, alias="Auth
     try:
         decoded = _verify_id_token(token)
     except Exception as exc:  # chỉ để PHÂN LOẠI thành hai nhóm bên dưới; không nhóm nào lộ chi tiết ngoại lệ
-        # Chỉ ghi TÊN loại lỗi, tuyệt đối không ghi token, thông điệp lỗi hay đường dẫn.
+        # Chỉ ghi TÊN loại lỗi + mã lý do cố định + độ lệch thời gian; tuyệt đối không ghi token, thông điệp lỗi hay đường dẫn.
         if _is_service_unavailable(exc):
             label = exc.reason if isinstance(exc, AuthConfigurationError) else type(exc).__name__
             logger.error("Dịch vụ xác thực Firebase không khả dụng (lỗi cấu hình/hạ tầng của Backend): %s", label)
             raise AuthServiceUnavailableException() from None
-        logger.warning("Firebase ID token bị từ chối: %s", type(exc).__name__)
+        reason = _rejection_reason(exc)
+        logger.warning(
+            "Firebase ID token bị từ chối: %s reason=%s %s clock_skew_allowed_s=%s",
+            type(exc).__name__,
+            reason,
+            _token_timing(token),
+            settings.FIREBASE_CLOCK_SKEW_SECONDS,
+        )
+        if reason == "token_used_too_early":
+            logger.warning("Đồng hồ máy chạy Backend có thể đang CHẬM hơn Google; hãy bật đồng bộ thời gian (NTP/w32time).")
         raise UnauthorizedException(MISSING_TOKEN) from None
 
     uid = decoded.get("uid") or decoded.get("sub") if isinstance(decoded, dict) else None

@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     # Rỗng = KHÔNG tự nạp file service-account trong repo; dùng Application Default Credentials
     # (biến GOOGLE_APPLICATION_CREDENTIALS trỏ tới file nằm NGOÀI repo). Chỉ đặt giá trị khi file nằm ngoài Git.
     FIREBASE_CREDENTIALS_FILE: str = ""
+    # Dung sai lệch đồng hồ (giây) khi verify Firebase ID token (iat/exp). firebase-admin cho phép 0..60, mặc định của thư viện là 0.
+    # 5 giây che được độ trôi nhỏ thông thường; KHÔNG dùng để che đồng hồ máy chủ lệch lớn: hãy bật đồng bộ giờ (NTP/w32time).
+    FIREBASE_CLOCK_SKEW_SECONDS: int = 5
 
     # Nơi lưu metadata ảnh: "firestore" (mặc định, production) hoặc "memory" (CHỈ cho dev/test, mất khi tắt server).
     IMAGE_STORE: str = "firestore"
@@ -132,6 +135,14 @@ class Settings(BaseSettings):
     MAX_FILE_SIZE_BYTES: int = 10 * 1024 * 1024  # 10MB
     ALLOWED_MIME_TYPES: set[str] = {"image/jpeg", "image/png", "image/webp"}
     ALLOWED_EXTENSIONS: set[str] = {".jpg", ".jpeg", ".png", ".webp"}
+
+    @field_validator("FIREBASE_CLOCK_SKEW_SECONDS")
+    @classmethod
+    def _validate_firebase_clock_skew(cls, value: int) -> int:
+        """firebase-admin chỉ nhận 0..60; sai thì báo NGAY lúc nạp cấu hình thay vì lỗi ở mọi request."""
+        if isinstance(value, bool) or not 0 <= value <= 60:
+            raise ValueError("FIREBASE_CLOCK_SKEW_SECONDS phải là số nguyên từ 0 đến 60")
+        return value
 
     @field_validator("CORS_ALLOWED_ORIGINS")
     @classmethod
