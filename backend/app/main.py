@@ -12,8 +12,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 
-app.include_router(oauth_routes.router)
-app.include_router(image_routes.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[

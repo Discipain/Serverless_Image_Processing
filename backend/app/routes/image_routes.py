@@ -1,14 +1,13 @@
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import Response
-from pydantic import BaseModel
-from app.auth import get_current_uid
-from app.services.image_service import image_service
-from app.services.google_drive import google_drive_service
-from app.exceptions import UnauthorizedException
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from fastapi.concurrency import run_in_threadpool
+import logging
 
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
+
+from app.auth import get_current_uid
+from app.exceptions import UnauthorizedException
 from app.services.cloudinary_admin import AdminError, AdminRateLimited, AdminUnavailable
+from app.services.google_drive import google_drive_service
 from app.services.image_service import (
     ForbiddenImageError,
     ImageAlreadyDeletedError,
@@ -16,7 +15,8 @@ from app.services.image_service import (
     UnsupportedProviderError,
     image_service,
 )
-import logging
+
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/images", tags=["Images, Google Drive & Cloudinary"])
 
 
@@ -24,6 +24,7 @@ class RequestUploadPayload(BaseModel):
     filename: str
     contentType: str
     sizeBytes: int
+
 
 class CloudinaryConfirmPayload(BaseModel):
     imageId: str
@@ -62,18 +63,25 @@ def cloudinary_confirm(
     uid: str = Depends(get_current_uid),
 ):
     """API duy nhất Frontend gọi sau khi upload Cloudinary xong."""
-    return image_service.confirmCloudinaryUpload(
-        uid=uid,
-        image_id=payload.imageId,
-        file_name=payload.fileName,
-        original_size=payload.originalSize,
-        processed_size=payload.processedSize,
-        thumbnail_public_id=payload.thumbnailPublicId,
-        medium_public_id=payload.mediumPublicId,
-        webp_public_id=payload.webpPublicId,
-        processing_ms=payload.processingMs,
-        content_type=payload.contentType,
-    )
+    try:
+        return image_service.confirmCloudinaryUpload(
+            uid=uid,
+            image_id=payload.imageId,
+            file_name=payload.fileName,
+            original_size=payload.originalSize,
+            processed_size=payload.processedSize,
+            thumbnail_public_id=payload.thumbnailPublicId,
+            medium_public_id=payload.mediumPublicId,
+            webp_public_id=payload.webpPublicId,
+            processing_ms=payload.processingMs,
+            content_type=payload.contentType,
+        )
+    except ImageAlreadyDeletedError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Image has already been deleted",
+        )
+
 
 @router.post("/upload-url")
 def get_upload_url(
@@ -119,14 +127,15 @@ def list_images(
     folderId: str | None = Query(default=None),
     uid: str = Depends(get_current_uid),
 ):
-    """UC04: Tự động đọc ảnh từ Google Drive folder & Cloudinary + trả về danh sách ảnh của user."""
-    return image_service.listImages(uid=uid, auto_sync=True, root_folder_id=folderId)
+    """Đọc danh sách ảnh của user từ repository (không auto_sync / không ghi Firestore)."""
+    return image_service.listImages(uid=uid, auto_sync=False, root_folder_id=folderId)
 
 
 @router.get("/{image_id}")
 def get_image_status(image_id: str, uid: str = Depends(get_current_uid)):
     """UC03: Xem chi tiết trạng thái ảnh (kiểm tra ownerId == uid -> 403)."""
     return image_service.getImage(uid=uid, image_id=image_id)
+
 
 @router.delete("/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_image_endpoint(
@@ -142,9 +151,7 @@ async def delete_image_endpoint(
     except UnsupportedProviderError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported provider")
     except (AdminError, AdminRateLimited, AdminUnavailable) as exc:
-        logger.exception("Cloudinary delete failed for image_id=%s uid=%s: %s", image_id, uid, exc)
+        logger.exception("Delete failed for image_id=%s uid=%s: %s", image_id, uid, exc)
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Delete unavailable")
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-logger = logging.getLogger(__name__)

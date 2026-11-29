@@ -1,14 +1,19 @@
-import requests
 import cloudinary
 import cloudinary.api
+import requests
 from cloudinary.utils import cloudinary_url
+
 from app.config import settings
 from app.exceptions import InvalidFileException
 
 
 class CloudinaryService:
     def _configure_admin(self) -> bool:
-        if not settings.CLOUDINARY_API_KEY or not settings.CLOUDINARY_API_SECRET:
+        if (
+            not settings.CLOUDINARY_CLOUD_NAME
+            or not settings.CLOUDINARY_API_KEY
+            or not settings.CLOUDINARY_API_SECRET
+        ):
             return False
         cloudinary.config(
             cloud_name=settings.CLOUDINARY_CLOUD_NAME,
@@ -25,6 +30,9 @@ class CloudinaryService:
         public_id: str,
         folder: str = "uploads",
     ) -> dict:
+        if not settings.CLOUDINARY_CLOUD_NAME or not settings.CLOUDINARY_UPLOAD_PRESET:
+            raise InvalidFileException("Thiếu cấu hình Cloudinary cloud name hoặc upload preset.")
+
         upload_url = f"https://api.cloudinary.com/v1_1/{settings.CLOUDINARY_CLOUD_NAME}/image/upload"
         data = {
             "upload_preset": settings.CLOUDINARY_UPLOAD_PRESET,
@@ -76,7 +84,12 @@ class CloudinaryService:
         for r in resources:
             public_id = r["public_id"]
             fmt = r.get("format", "webp")
-            mime_map = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp"}
+            mime_map = {
+                "jpg": "image/jpeg",
+                "jpeg": "image/jpeg",
+                "png": "image/png",
+                "webp": "image/webp",
+            }
             items.append({
                 "publicId": public_id,
                 "filename": f"{public_id.split('/')[-1]}.{fmt}",

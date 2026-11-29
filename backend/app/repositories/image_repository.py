@@ -1,7 +1,10 @@
 import os
 from typing import Any
+
 import firebase_admin
 from firebase_admin import credentials as fb_credentials, firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
+
 from app.config import settings
 
 
@@ -14,10 +17,14 @@ class ImageRepository:
         self._db = self._init_firestore()
         self._memory_fallback: dict[str, dict[str, Any]] = {}
 
+    @property
+    def db(self):
+        return self._db
+
     def _init_firestore(self):
         try:
             if not firebase_admin._apps:
-                if os.path.exists(settings.FIREBASE_CREDENTIALS_FILE):
+                if settings.FIREBASE_CREDENTIALS_FILE and os.path.exists(settings.FIREBASE_CREDENTIALS_FILE):
                     cred = fb_credentials.Certificate(settings.FIREBASE_CREDENTIALS_FILE)
                     firebase_admin.initialize_app(cred, {"projectId": settings.FIREBASE_PROJECT_ID})
                 else:
@@ -46,7 +53,7 @@ class ImageRepository:
         if self._db is not None:
             docs = (
                 self._db.collection(self.COLLECTION_NAME)
-                .where("ownerId", "==", owner_id)
+                .where(filter=FieldFilter("ownerId", "==", owner_id))
                 .stream()
             )
             results = [d.to_dict() or {} for d in docs]

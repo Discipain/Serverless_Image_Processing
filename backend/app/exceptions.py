@@ -17,5 +17,9 @@ class NotFoundException(HTTPException):
 
 
 class UnauthorizedException(HTTPException):
-    def __init__(self, detail: str = "Chưa xác thực người dùng"):
-        super().__init__(status_code=status.HTTP_401_UNAUTHORIZED, detail=detail)
+    def __init__(self, detail: str = "Invalid or expired authentication token"):
+        super().__init__(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=detail,
+            headers={"WWW-Authenticate": "Bearer"},
+        )

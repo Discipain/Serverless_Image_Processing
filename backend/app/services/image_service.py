@@ -114,7 +114,19 @@ class ImageService:
                 return fb_firestore.client()
         except Exception:
             pass
-        return firestore.Client(project=getattr(settings, "FIREBASE_PROJECT_ID", None) or "image-processing-project-ea23d")
+        return firestore.Client(
+            project=getattr(settings, "FIREBASE_PROJECT_ID", None) or "image-processing-project-ea23d"
+        )
+
+    def _get_upload_grant(self, image_id: str, db: firestore.Client | None = None) -> dict[str, Any] | None:
+        try:
+            firestore_db = self._resolve_db(db)
+            snap = firestore_db.collection("uploadGrants").document(image_id).get()
+            if snap.exists:
+                return snap.to_dict() or {}
+        except Exception:
+            pass
+        return None
 
     def requestUpload(
         self,
@@ -181,6 +193,7 @@ class ImageService:
         webp_public_id: str,
         processing_ms: int | float = 0,
         content_type: str | None = None,
+        db: firestore.Client | None = None,
     ) -> dict[str, Any]:
         if not thumbnail_public_id or not medium_public_id or not webp_public_id:
             raise InvalidFileException(
@@ -193,12 +206,20 @@ class ImageService:
             size_bytes=original_size,
         )
 
+        # Chặn confirm lại nếu ảnh/grant đã bị xóa -> trả 409
+        grant_doc = self._get_upload_grant(image_id, db=db)
+        ensure_grant_not_deleted(grant_doc)
+
+        existing = image_repo.get_by_id(image_id)
+        if existing and str(existing.get("status", "")).upper() == "DELETED":
+            verifyOwner(existing, uid)
+            raise ImageAlreadyDeletedError("Image has already been deleted")
+
         cloud_base = f"https://res.cloudinary.com/{settings.CLOUDINARY_CLOUD_NAME}/image/upload"
         thumbnail_url = f"{cloud_base}/{thumbnail_public_id}"
         medium_url = f"{cloud_base}/{medium_public_id}"
         webp_url = f"{cloud_base}/{webp_public_id}.webp"
 
-        existing = image_repo.get_by_id(image_id)
         now = datetime.now(timezone.utc).isoformat()
 
         if existing:
@@ -250,7 +271,6 @@ class ImageService:
         added_cloudinary = 0
         now = datetime.now(timezone.utc).isoformat()
 
-        # 1. Tự động đọc ảnh trong Google Drive folder (nếu user đã kết nối Drive)
         try:
             drive_files = google_drive_service.list_all_pipeline_images(uid, root_folder_id)
             for df in drive_files:
@@ -286,10 +306,8 @@ class ImageService:
                 known_drive_ids.add(d_id)
                 added_drive += 1
         except Exception:
-            # Bỏ qua nếu user chưa đăng nhập Google Drive
             pass
 
-        # 2. Tự động đọc ảnh trên Cloudinary (thư mục uploads/{uid} hoặc toàn bộ cloud)
         cloud_files = cloudinary_service.list_images(prefix=f"uploads/{uid}")
         if not cloud_files:
             cloud_files = cloudinary_service.list_images(prefix="")
@@ -334,15 +352,55 @@ class ImageService:
         verifyOwner(doc, uid)
         return doc
 
-    def listImages(self, uid: str, auto_sync: bool = True, root_folder_id: str | None = None) -> dict[str, Any]:
+    def _normalize_gallery_item(self, raw: dict[str, Any]) -> dict[str, Any]:
+        variants = raw.get("variants") if isinstance(raw.get("variants"), dict) else {}
+        image_id = raw.get("imageId") or raw.get("id") or ""
+        drive_file_id = raw.get("driveFileId") or raw.get("drive_file_id")
+        thumbnail = raw.get("thumbnail") or variants.get("thumbnail")
+        medium = raw.get("medium") or variants.get("medium")
+        webp = raw.get("webp") or variants.get("webp")
+        preview_url = (
+            raw.get("previewUrl")
+            or webp
+            or medium
+            or thumbnail
+            or raw.get("url")
+            or (f"/images/preview/{drive_file_id}" if drive_file_id else None)
+        )
+
+        return {
+            **raw,
+            "id": image_id,
+            "imageId": image_id,
+            "filename": raw.get("filename") or raw.get("originalName") or raw.get("name") or image_id,
+            "driveFileId": drive_file_id,
+            "thumbnail": thumbnail,
+            "medium": medium,
+            "webp": webp,
+            "previewUrl": preview_url,
+            "variants": {
+                "thumbnail": thumbnail,
+                "medium": medium,
+                "webp": webp,
+            },
+        }
+
+    def listImages(
+        self,
+        uid: str,
+        auto_sync: bool = False,
+        root_folder_id: str | None = None,
+    ) -> dict[str, Any]:
         if auto_sync:
             self.syncExternalImages(uid=uid, root_folder_id=root_folder_id)
 
-        items = image_repo.list_by_owner(uid)
+        raw_items = image_repo.list_by_owner(uid)
+        items = [self._normalize_gallery_item(item) for item in raw_items if isinstance(item, dict)]
         return {
             "ownerId": uid,
             "total": len(items),
             "items": items,
+            "images": items,
         }
 
     def _extract_drive_file_id(self, doc: dict[str, Any], image_id: str) -> str | None:
@@ -394,7 +452,6 @@ class ImageService:
             if not drive_file_id:
                 raise AdminUnavailable("Missing Google Drive fileId")
 
-            # Xóa trên Google Drive trước; nếu lỗi thì raise để trả 503 và giữ nguyên doc
             google_drive_service.delete_file(uid=uid, file_id=drive_file_id)
 
             batch = firestore_db.batch()
