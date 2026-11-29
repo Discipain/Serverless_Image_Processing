@@ -1,17 +1,22 @@
-import re
+import logging
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
-from app.auth import get_current_uid
-from app.config import settings
-from app.services.upload_mode import require_legacy_upload_allowed
-from app.services.image_service import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, image_service
-from app.services.upload_authorization import upload_authorization_service
-from app.services.google_drive import google_drive_service
-from app.exceptions import InvalidFileException
 
+from app.auth import get_current_uid
+from app.exceptions import UnauthorizedException
+from app.services.cloudinary_admin import AdminError, AdminRateLimited, AdminUnavailable
+from app.services.google_drive import google_drive_service
+from app.services.image_service import (
+    ForbiddenImageError,
+    ImageAlreadyDeletedError,
+    ImageNotFoundError,
+    UnsupportedProviderError,
+    image_service,
+)
+
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/images", tags=["Images, Google Drive & Cloudinary"])
 
 
@@ -19,6 +24,19 @@ class RequestUploadPayload(BaseModel):
     filename: str
     contentType: str
     sizeBytes: int
+
+
+class CloudinaryConfirmPayload(BaseModel):
+    imageId: str
+    fileName: str
+    originalSize: int
+    processedSize: int
+    thumbnailPublicId: str
+    mediumPublicId: str
+    webpPublicId: str
+    processingMs: int | float = 0
+    contentType: str | None = None
+
 
 class CreateFolderPayload(BaseModel):
     folderName: str
@@ -30,7 +48,7 @@ def sync_images_from_sources(
     folderId: str | None = Query(default=None),
     uid: str = Depends(get_current_uid),
 ):
-    """Chủ động đồng bộ ảnh từ Google Drive của chính user (Cloudinary không còn được quét tự động)."""
+    """Chủ động quét và đọc toàn bộ ảnh từ Google Drive folder & Cloudinary."""
     sync_stats = image_service.syncExternalImages(uid=uid, root_folder_id=folderId)
     gallery = image_service.listImages(uid=uid, auto_sync=False)
     return {
@@ -40,51 +58,36 @@ def sync_images_from_sources(
 
 
 @router.post("/cloudinary/confirm")
-async def cloudinary_confirm(
-    request: Request,
+def cloudinary_confirm(
+    payload: CloudinaryConfirmPayload,
     uid: str = Depends(get_current_uid),
 ):
-    """API duy nhất Frontend gọi sau khi upload Cloudinary xong (CONTRACT mục 3).
-
-    Xác thực chạy TRƯỚC (thiếu/sai token => 401). Body được đọc thô để mọi lỗi dữ liệu là 400 theo CONTRACT
-    (FastAPI mặc định trả 422). `uid` chỉ lấy từ token, không từ body.
-    """
+    """API duy nhất Frontend gọi sau khi upload Cloudinary xong."""
     try:
-        body = await request.json()
-    except ValueError:
-        raise InvalidFileException("Invalid body") from None
-    return await run_in_threadpool(image_service.confirmCloudinaryUpload, uid, body)
-
-@router.post("/cloudinary/authorize")
-async def cloudinary_authorize(
-    request: Request,
-    uid: str = Depends(get_current_uid),
-):
-    """H4B-2: cấp quyền upload có chữ ký Cloudinary cho ĐÚNG ba biến thể của một imageId. MẶC ĐỊNH TẮT (503 khi tắt/cấu hình thiếu).
-
-    Xác thực chạy TRƯỚC (thiếu/sai token => 401). `uid` chỉ lấy từ token. Body đọc thô để mọi lỗi dữ liệu là 400; field lạ bị từ chối.
-    Response chứa chữ ký nên KHÔNG được cache. Không gọi Cloudinary; không đổi POST /images/cloudinary/confirm."""
-    try:
-        body = await request.json()
-    except ValueError:
-        raise InvalidFileException("Invalid body") from None
-    result = await run_in_threadpool(upload_authorization_service.authorize, uid, body)
-    return JSONResponse(content=result, headers={"Cache-Control": "no-store"})
-
-
-def legacy_upload_gate(uid: str = Depends(get_current_uid)) -> str:
-    """H4B-7B.2: sau xác thực (thiếu/sai token => 401), TRƯỚC khi kiểm tra body và trước mọi ghi: chỉ mode "legacy" tường minh mới được qua.
-    disabled/signed => 410 (endpoint đã retire), cấu hình sai => 503. Cùng quy tắc được lặp lại trong image_service.requestUpload (phòng thủ nhiều lớp)."""
-    require_legacy_upload_allowed(settings)
-    return uid
+        return image_service.confirmCloudinaryUpload(
+            uid=uid,
+            image_id=payload.imageId,
+            file_name=payload.fileName,
+            original_size=payload.originalSize,
+            processed_size=payload.processedSize,
+            thumbnail_public_id=payload.thumbnailPublicId,
+            medium_public_id=payload.mediumPublicId,
+            webp_public_id=payload.webpPublicId,
+            processing_ms=payload.processingMs,
+            content_type=payload.contentType,
+        )
+    except ImageAlreadyDeletedError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Image has already been deleted",
+        )
 
 
 @router.post("/upload-url")
 def get_upload_url(
     payload: RequestUploadPayload,
-    uid: str = Depends(legacy_upload_gate),
+    uid: str = Depends(get_current_uid),
 ):
-    """ĐÃ RETIRE theo chính sách (H4B-7B.2): cấp unsigned upload preset + tạo bản ghi PENDING. Mặc định KHÔNG hoạt động; luồng duy nhất là authorize + signed confirm."""
     return image_service.requestUpload(
         uid=uid,
         filename=payload.filename,
@@ -111,55 +114,44 @@ def create_google_drive_folder(
 @router.get("/preview/{drive_file_id}")
 def preview_drive_image(
     drive_file_id: str,
-    uid: str = Depends(get_current_uid),
+    uid: str | None = Query(default=None),
 ):
-    """Xem ảnh Google Drive. Bắt buộc Firebase Bearer; uid CHỈ lấy từ token (mọi `?uid=` trong query bị bỏ qua).
-
-    Chỉ trả ảnh khi có bản ghi thuộc `uid` trỏ tới file đó (không có => 404, của người khác => 403 `Forbidden`).
-    Vì thẻ <img src> không gửi được header Authorization, Frontend phải gọi bằng fetch kèm Bearer rồi tạo blob URL.
-    """
-    image_bytes, mime_type = image_service.getDrivePreview(uid=uid, drive_file_id=drive_file_id)
-    return Response(
-        content=image_bytes,
-        media_type=mime_type,
-        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
-    )
-
-
-_LIMIT_RE = re.compile(r"[0-9]{1,18}")  # chỉ số thập phân ASCII; "-1", "1.5", "1e3", " 5", "abc", "" đều không khớp
-
-
-def _parse_limit(raw: str | None) -> int:
-    """`limit` mặc định 20; số > 20 bị ép xuống 20; không phải số nguyên dương => 400 (FastAPI mặc định trả 422 nên tự đọc chuỗi)."""
-    if raw is None:
-        return DEFAULT_PAGE_SIZE
-    if not _LIMIT_RE.fullmatch(raw) or int(raw) < 1:
-        raise InvalidFileException("Invalid limit")
-    return min(int(raw), MAX_PAGE_SIZE)
+    if not uid:
+        raise UnauthorizedException("Thiếu uid xác thực để xem ảnh.")
+    image_bytes, mime_type = google_drive_service.download_file_bytes(uid=uid, file_id=drive_file_id)
+    return Response(content=image_bytes, media_type=mime_type)
 
 
 @router.get("")
 def list_images(
     folderId: str | None = Query(default=None),
-    limit: str | None = Query(default=None),
-    cursor: str | None = Query(default=None),
     uid: str = Depends(get_current_uid),
 ):
-    """UC04 (CONTRACT mục 5): một trang ảnh CỦA user đang đăng nhập (uid từ Firebase ID token), mới nhất trước.
-
-    `GET /images?limit=20&cursor=<nextCursor>` -> `{"items": [...], "nextCursor": "..."|null, "hasMore": bool}`.
-    Xác thực chạy trước (thiếu/sai token => 401). `cursor` là chuỗi mờ, chỉ được truyền lại nguyên văn từ `nextCursor`.
-    Trang đầu tự đồng bộ Google Drive của chính user; KHÔNG quét Cloudinary (tài nguyên Cloudinary chỉ được đăng ký qua
-    POST /images/cloudinary/confirm)."""
-    return image_service.listImagesPage(
-        uid=uid,
-        limit=_parse_limit(limit),
-        cursor=cursor or None,
-        root_folder_id=folderId,
-    )
+    """Đọc danh sách ảnh của user từ repository (không auto_sync / không ghi Firestore)."""
+    return image_service.listImages(uid=uid, auto_sync=False, root_folder_id=folderId)
 
 
 @router.get("/{image_id}")
 def get_image_status(image_id: str, uid: str = Depends(get_current_uid)):
     """UC03: Xem chi tiết trạng thái ảnh (kiểm tra ownerId == uid -> 403)."""
     return image_service.getImage(uid=uid, image_id=image_id)
+
+
+@router.delete("/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_image_endpoint(
+    image_id: str,
+    uid: str = Depends(get_current_uid),
+):
+    try:
+        await run_in_threadpool(image_service.delete_image, uid, image_id)
+    except ImageNotFoundError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
+    except ForbiddenImageError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+    except UnsupportedProviderError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Unsupported provider")
+    except (AdminError, AdminRateLimited, AdminUnavailable) as exc:
+        logger.exception("Delete failed for image_id=%s uid=%s: %s", image_id, uid, exc)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Delete unavailable")
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

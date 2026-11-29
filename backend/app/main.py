@@ -1,26 +1,34 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routes import oauth_routes, image_routes
-from app.routes import oauth_routes, image_routes, firebase_auth_routes
+from app.routes import oauth_routes, image_routes, firebase_auth_routes, auth_routes
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
 
-app = FastAPI(title=settings.APP_NAME)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Logic chạy khi start server (nếu cần)
+    yield
 
-# CORS (H4B-7B.1): chỉ các origin trong CORS_ALLOWED_ORIGINS (không wildcard). Frontend xác thực bằng header `Authorization: Bearer` và gọi với
-# `credentials: 'omit'` (không cookie) nên allow_credentials=False; header Authorization vẫn được phép qua allow_headers. CORS chỉ là chính sách của
-# trình duyệt: mọi route vẫn tự kiểm tra Firebase token và quyền sở hữu. `Retry-After` PHẢI được expose để JavaScript đọc được (BUG-3).
+app = FastAPI(lifespan=lifespan)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_credentials=False,
-    allow_methods=["GET", "POST"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
-    expose_headers=["Retry-After"],
 )
 
 app.include_router(oauth_routes.router)
 app.include_router(image_routes.router)
 app.include_router(firebase_auth_routes.router)
+app.include_router(auth_routes.router)
 
 
 @app.get("/health")

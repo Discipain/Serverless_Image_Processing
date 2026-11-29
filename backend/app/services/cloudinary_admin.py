@@ -1,179 +1,243 @@
-"""Client Cloudinary Admin API TỐI GIẢN (H4B-3): chỉ MỘT thao tác ĐỌC — lấy metadata của các asset theo public_id.
-
-`GET https://api.cloudinary.com/v1_1/<cloud>/resources/image/upload?public_ids[]=...&tags=true&context=true` (Basic auth key:secret).
-
-Vì sao không dùng `cloudinary.api.resources_by_ids` của SDK: SDK gọi bằng PoolManager dùng chung với retry mặc định của urllib3 (GET bị thử lại tới 3 lần),
-nên thời gian chờ thực tế = nhiều lần `timeout` và không chỉnh được theo từng lời gọi. Ở đây: KHÔNG retry, timeout theo từng lời gọi, hạn chế kích thước
-response, và mọi lỗi được quy về vài loại lỗi cố định KHÔNG chứa nội dung phản hồi hay thông tin xác thực.
-
-Giao thức `CloudinaryAdminClient` để tiêm giả (fake) khi test. Chỉ ĐỌC: không upload, không xóa, không ghi gì lên Cloudinary.
-Chưa được kiểm chứng với Cloudinary thật (xem H4B-7): hình dạng response được viết theo tài liệu Admin API.
-"""
-import email.utils
+import hashlib
 import json
+import os
+import re
+from typing import Iterable
 import logging
-import time
-from typing import Any, Protocol
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
-import certifi
-import urllib3
-from urllib3.util import Timeout, make_headers
-
-logger = logging.getLogger(__name__)
-
-DEFAULT_BASE_URL = "https://api.cloudinary.com"
-MAX_PUBLIC_IDS = 100  # giới hạn của Admin API cho một lời gọi
-MAX_RESPONSE_BYTES = 256 * 1024
-DEFAULT_RATE_LIMIT_RETRY_SECONDS = 60
-MAX_RATE_LIMIT_RETRY_SECONDS = 3600
+import requests
 
 
 class AdminError(Exception):
-    """Lỗi gọi Admin API. Thông điệp KHÔNG chứa nội dung phản hồi, URL có credential hay secret."""
-
-
-class AdminNotFound(AdminError):
-    """HTTP 404."""
+    """Lỗi thao tác Cloudinary Admin API."""
 
 
 class AdminRateLimited(AdminError):
-    """HTTP 420 (hết lượt Admin API theo giờ)."""
-
-    def __init__(self, retry_after_seconds: int = DEFAULT_RATE_LIMIT_RETRY_SECONDS) -> None:
-        super().__init__("Admin API rate limited")
-        self.retry_after_seconds = retry_after_seconds
-
-
-class AdminConfigError(AdminError):
-    """HTTP 401/403: key/secret/cloud sai hoặc không đủ quyền."""
+    """Cloudinary Admin API trả về 429 Too Many Requests."""
 
 
 class AdminUnavailable(AdminError):
-    """5xx, timeout, mất kết nối, response không phải JSON hợp lệ/quá lớn, hoặc trạng thái không mong đợi."""
+    """Cloudinary Admin API timeout, lỗi mạng hoặc lỗi 5xx."""
 
 
-class CloudinaryAdminClient(Protocol):
-    def get_resources(self, public_ids: list[str], *, timeout: float) -> dict[str, Any]:
-        """Trả về JSON đã phân tích của Admin API (dict có khóa "resources"). Raise AdminError (và lớp con) khi lỗi."""
-
-
-_POOL: urllib3.PoolManager | None = None
-
-
-def _pool() -> urllib3.PoolManager:
-    global _POOL
-    if _POOL is None:
-        _POOL = urllib3.PoolManager(cert_reqs="CERT_REQUIRED", ca_certs=certifi.where(), retries=False)
-    return _POOL
-
-
-def _rate_limit_retry_seconds(headers: Any) -> int:
-    """Số giây tới lúc Cloudinary reset đếm theo giờ (header X-FeatureRateLimit-Reset, dạng ngày HTTP). Thiếu/sai => 60 giây."""
-    raw = headers.get("x-featureratelimit-reset") if headers is not None else None
+def _get_cloudinary_credentials() -> tuple[str, str, str]:
     try:
-        reset_at = email.utils.parsedate_to_datetime(raw).timestamp() if raw else None
-    except (TypeError, ValueError):
-        reset_at = None
-    if reset_at is None:
-        return DEFAULT_RATE_LIMIT_RETRY_SECONDS
-    return int(min(MAX_RATE_LIMIT_RETRY_SECONDS, max(1, reset_at - time.time())))
+        from app.config import settings
+    except Exception:
+        settings = None
+
+    def _pick(*names: str) -> str:
+        for name in names:
+            val = os.getenv(name)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+            if settings is not None:
+                s_val = getattr(settings, name, None)
+                if isinstance(s_val, str) and s_val.strip():
+                    return s_val.strip()
+        return ""
+
+    cloud_name = _pick("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_CLOUD")
+    api_key = _pick("CLOUDINARY_API_KEY")
+    api_secret = _pick("CLOUDINARY_API_SECRET")
+
+    if not cloud_name or not api_key or not api_secret:
+        raise AdminUnavailable("Missing Cloudinary admin credentials")
+
+    return cloud_name, api_key, api_secret
+
+def asset_doc_id(public_id: str) -> str:
+    """Sinh document ID cho collection cloudinaryAssets theo sha256(public_id)."""
+    return hashlib.sha256(public_id.strip().encode("utf-8")).hexdigest()
 
 
-class HttpCloudinaryAdminClient:
-    """Cài đặt thật bằng urllib3. `base_url` chỉ để test (máy chủ localhost); cấu hình chạy thật luôn dùng https://api.cloudinary.com."""
+def parse_cloudinary_url(url: str | None) -> str | None:
+    """
+    Tách public_id từ URL Cloudinary.
+    Hỗ trợ dạng:
+    https://res.cloudinary.com/<cloud>/image/upload/<optional_transformations>/v<version>/<public_id>.<ext>
+    """
+    if not url or not isinstance(url, str):
+        return None
 
-    def __init__(self, cloud_name: str, api_key: str, api_secret: str, *, base_url: str = DEFAULT_BASE_URL, pool: urllib3.PoolManager | None = None) -> None:
-        self._cloud_name = cloud_name
-        self._auth_headers = make_headers(basic_auth=f"{api_key}:{api_secret}")
-        self._base_url = base_url.rstrip("/")
-        self._injected_pool = pool
+    parsed = urlparse(url.strip())
+    if not parsed.path:
+        return None
 
-    def __repr__(self) -> str:
-        return f"HttpCloudinaryAdminClient(cloud_name={self._cloud_name!r}, credentials=<ẩn>)"
+    match = re.search(r"/image/upload/(?:[^/]+/)*?(?:v\d+/)?(.+)$", parsed.path)
+    if not match:
+        return None
 
-    def get_resources(self, public_ids: list[str], *, timeout: float) -> dict[str, Any]:
-        if not public_ids or len(public_ids) > MAX_PUBLIC_IDS or not isinstance(timeout, (int, float)) or timeout <= 0:
-            raise AdminUnavailable("Tham số gọi Admin API không hợp lệ")
-        deadline = time.monotonic() + timeout
-        query = urlencode([("public_ids[]", pid) for pid in public_ids] + [("tags", "true"), ("context", "true")])
-        url = f"{self._base_url}/v1_1/{self._cloud_name}/resources/image/upload?{query}"
-        headers = {**self._auth_headers, "Accept": "application/json", "User-Agent": "hybrid-backend-admin-verify"}
-        pool = self._injected_pool or _pool()
-        try:
-            response = pool.request(
-                "GET",
-                url,
-                headers=headers,
-                timeout=Timeout(connect=min(2.0, timeout), read=timeout),
-                retries=False,  # KHÔNG tự retry
-                redirect=False,
-                preload_content=False,
-            )
-        except Exception as exc:  # urllib3.exceptions.* (timeout, mất kết nối, TLS...) hoặc OSError
-            logger.warning("Admin API: lỗi kết nối (%s)", type(exc).__name__)
-            raise AdminUnavailable("Không kết nối được Admin API") from None
-        body_fully_read = False
-        try:
-            status = response.status
-            if status == 420 or status == 429:
-                raise AdminRateLimited(_rate_limit_retry_seconds(response.headers))
-            if status in (401, 403):
-                raise AdminConfigError(f"Admin API từ chối xác thực ({status})")
-            if status == 404:
-                raise AdminNotFound("Admin API 404")
-            if status != 200:
-                raise AdminUnavailable(f"Admin API trả trạng thái {status}")
-            body = self._read_body(response, deadline)
-            body_fully_read = True
-        finally:
-            self._release(response, reusable=body_fully_read)
-        try:
-            result = json.loads(body.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError, RecursionError):
-            raise AdminUnavailable("Response Admin API không phải JSON hợp lệ") from None
-        if not isinstance(result, dict):
-            raise AdminUnavailable("Response Admin API sai định dạng")
-        return result
+    public_id_with_ext = match.group(1)
+    public_id, _ = os.path.splitext(public_id_with_ext)
+    return public_id or None
 
-    @staticmethod
-    def _release(response: Any, *, reusable: bool) -> None:
-        """Trả connection cho pool. `preload_content=False` nên connection chỉ an toàn để dùng lại khi body đã được đọc HẾT.
 
-        Nếu body chưa đọc hết (status lỗi chưa đọc, quá 256 KB, quá hạn, bị cắt, lỗi đọc) thì ĐÓNG connection TRƯỚC (không drain: drain không giới hạn có thể vượt
-        hạn chót), rồi mới `release_conn()` để trả slot — pool sẽ tự mở connection mới ở lần sau, không bao giờ giao lại socket còn dữ liệu dở.
-        """
-        try:
-            if not reusable:
-                response.close()
-        except Exception as exc:  # dọn dẹp không được che lỗi gốc
-            logger.warning("Admin API: lỗi đóng connection (%s)", type(exc).__name__)
-        finally:
-            response.release_conn()
+def extract_three_public_ids(image_doc: dict, image_id: str) -> list[str]:
+    """
+    Lấy danh sách public_id cho thumb, medium, full từ field publicIds.
+    Nếu doc cũ không có publicIds thì tách từ URL bằng parse_cloudinary_url.
+    Fallback cuối cùng theo quy ước hybrid/<UPLOAD_ENVIRONMENT>/<imageId>/thumb|medium|full.
+    """
+    variants = ("thumb", "medium", "full")
+    env_name = (os.getenv("UPLOAD_ENVIRONMENT") or "dev").strip()
+    collected: list[str] = []
 
-    @staticmethod
-    def _read_body(response: Any, deadline: float) -> bytes:
-        """Đọc từng khúc, chặn tổng thời gian (kể cả server nhỏ giọt) và kích thước."""
+    raw_public_ids = image_doc.get("publicIds")
+    if isinstance(raw_public_ids, dict):
+        for key in variants:
+            val = raw_public_ids.get(key)
+            if isinstance(val, str) and val.strip():
+                collected.append(val.strip())
+    elif isinstance(raw_public_ids, (list, tuple)):
+        for val in raw_public_ids:
+            if isinstance(val, str) and val.strip():
+                collected.append(val.strip())
+
+    if not collected:
+        url_candidates = []
+        raw_variants = image_doc.get("variants")
+        if isinstance(raw_variants, dict):
+            for k in ("thumbnail", "thumb", "medium", "full", "original", "webp"):
+                if isinstance(raw_variants.get(k), str) and raw_variants.get(k).strip():
+                    url_candidates.append(raw_variants[k].strip())
+
+        for extra_key in ("previewUrl", "secureUrl", "url", "imageUrl"):
+            if isinstance(image_doc.get(extra_key), str) and image_doc.get(extra_key).strip():
+                url_candidates.append(image_doc[extra_key].strip())
+
+        for u in url_candidates:
+            pid = parse_cloudinary_url(u)
+            if pid and pid not in collected:
+                collected.append(pid)
+
+    if not collected:
+        collected = [f"hybrid/{env_name}/{image_id}/{v}" for v in variants]
+
+    # Loại trùng lặp giữ nguyên thứ tự
+    deduped: list[str] = []
+    for pid in collected:
+        if pid not in deduped:
+            deduped.append(pid)
+    return deduped
+
+
+def get_resources(
+    public_ids: Iterable[str],
+    timeout: float = 10.0,
+    max_response_bytes: int = 1024 * 1024,
+) -> dict:
+    """Đọc thông tin resources từ Cloudinary Admin API (không log key/secret)."""
+    ids = [pid.strip() for pid in public_ids if pid and pid.strip()]
+    if not ids:
+        return {"resources": []}
+
+    cloud_name, api_key, api_secret = _get_cloudinary_credentials()
+    base_url = f"https://api.cloudinary.com/v1_1/{cloud_name}/resources/image/upload"
+    query = urlencode([("public_ids[]", pid) for pid in ids])
+    url = f"{base_url}?{query}"
+
+    try:
+        resp = requests.get(
+            url,
+            auth=(api_key, api_secret),
+            timeout=timeout,
+            stream=True,
+        )
         chunks: list[bytes] = []
         total = 0
-        # `read1` (urllib3 >= 2) trả về NGAY khi có dữ liệu nên kiểm tra deadline được cả với server nhỏ giọt; urllib3 1.x không có => `read(amt)` (chặn tới đủ amt).
-        read = getattr(response, "read1", None) or response.read
-        try:
-            while True:
-                chunk = read(8192)
-                if not chunk:
-                    break
-                total += len(chunk)
-                if total > MAX_RESPONSE_BYTES:
-                    raise AdminUnavailable("Response Admin API quá lớn")
-                chunks.append(chunk)
-                if time.monotonic() > deadline:
-                    raise AdminUnavailable("Admin API quá hạn")
-        except AdminError:
-            raise
-        except Exception as exc:
-            logger.warning("Admin API: lỗi đọc response (%s)", type(exc).__name__)
-            raise AdminUnavailable("Lỗi đọc response Admin API") from None
-        if time.monotonic() > deadline:
-            raise AdminUnavailable("Admin API quá hạn")
-        return b"".join(chunks)
+        for chunk in resp.iter_content(chunk_size=16384):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_response_bytes:
+                raise AdminError("Cloudinary admin response exceeded size limit")
+            chunks.append(chunk)
+        raw_body = b"".join(chunks).decode("utf-8", errors="replace")
+    except requests.Timeout as exc:
+        raise AdminUnavailable("Cloudinary admin request timed out") from exc
+    except requests.RequestException as exc:
+        raise AdminUnavailable("Cloudinary admin network error") from exc
+
+    if resp.status_code == 429:
+        raise AdminRateLimited("Cloudinary admin rate limited")
+    if resp.status_code >= 500:
+        raise AdminUnavailable(f"Cloudinary admin upstream error ({resp.status_code})")
+    if resp.status_code >= 400:
+        raise AdminError(f"Cloudinary admin rejected request ({resp.status_code})")
+
+    try:
+        return json.loads(raw_body) if raw_body else {}
+    except ValueError as exc:
+        raise AdminError("Invalid JSON from Cloudinary admin") from exc
+
+
+def delete_resources(
+    public_ids: Iterable[str],
+    timeout: float = 10.0,
+    max_response_bytes: int = 1024 * 1024,
+) -> dict[str, str]:
+    """
+    Xóa nhiều resource trên Cloudinary Admin API bằng 1 request DELETE.
+    Có giới hạn timeout và kích thước response, không retry, không log key/secret.
+    Asset trả 'not_found' được coi như đã xóa.
+    """
+    ids = [pid.strip() for pid in public_ids if pid and pid.strip()]
+    if not ids:
+        return {}
+
+    cloud_name, api_key, api_secret = _get_cloudinary_credentials()
+    base_url = f"https://api.cloudinary.com/v1_1/{cloud_name}/resources/image/upload"
+    query = urlencode([("public_ids[]", pid) for pid in ids])
+    url = f"{base_url}?{query}"
+
+    try:
+        resp = requests.delete(
+            url,
+            auth=(api_key, api_secret),
+            timeout=timeout,
+            stream=True,
+        )
+        chunks: list[bytes] = []
+        total = 0
+        for chunk in resp.iter_content(chunk_size=16384):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_response_bytes:
+                raise AdminError("Cloudinary delete response exceeded size limit")
+            chunks.append(chunk)
+        raw_body = b"".join(chunks).decode("utf-8", errors="replace")
+    except requests.Timeout as exc:
+        raise AdminUnavailable("Cloudinary delete timed out") from exc
+    except requests.RequestException as exc:
+        raise AdminUnavailable("Cloudinary delete network error") from exc
+
+    if resp.status_code == 429:
+        raise AdminRateLimited("Cloudinary delete rate limited")
+    if resp.status_code >= 500:
+        raise AdminUnavailable(f"Cloudinary delete upstream error ({resp.status_code})")
+    if resp.status_code >= 400:
+        raise AdminError(f"Cloudinary delete rejected ({resp.status_code})")
+
+    try:
+        payload = json.loads(raw_body) if raw_body else {}
+    except ValueError as exc:
+        raise AdminError("Invalid JSON from Cloudinary delete") from exc
+
+    deleted = payload.get("deleted")
+    if not isinstance(deleted, dict):
+        deleted = {}
+
+    result: dict[str, str] = {}
+    for pid in ids:
+        status_val = str(deleted.get(pid, "deleted")).lower()
+        if status_val in {"deleted", "not_found"}:
+            result[pid] = status_val
+        else:
+            raise AdminError(f"Unexpected delete status '{status_val}' for {pid}")
+
+    return result
+
+logger = logging.getLogger(__name__)
