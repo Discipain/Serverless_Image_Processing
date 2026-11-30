@@ -20,6 +20,7 @@ import { createMockBackendApi, MOCK_BACKEND_SCENARIOS as BACKEND } from '../infr
 import { readBackendConfig, BACKEND_MODE } from '../infrastructure/api/backendConfig';
 import { browserImageProcessor } from '../infrastructure/image-processing/browserImageProcessor';
 import { generateId as defaultGenerateId } from '../infrastructure/generateId';
+import { buildUploadedMockDoc } from '../infrastructure/mock/mockImageStore';
 
 /** Kịch bản MOCK chọn qua ?mock=... trên trang Upload. Các kịch bản "once" lỗi lần đầu, lần thử lại thành công. */
 export const UPLOAD_MOCK_SCENARIOS = Object.freeze({
@@ -52,12 +53,17 @@ const KNOWN = new Set(Object.values(UPLOAD_MOCK_SCENARIOS));
  * @param {import('../application/ports.js').ImageProcessor} [options.imageProcessor]
  * @param {() => string} [options.generateId]
  * @param {number} [options.latencyMs]  nếu truyền: độ trễ của MỌI adapter giả (kiểm thử đặt 0)
+ * @param {{add: (doc: object) => boolean}|null} [options.mockImageStore]  kho MOCK dùng chung với Gallery/Dashboard/Chi tiết MOCK
+ *   (main.jsx truyền sessionMockImageStore). Upload confirm DONE => ghi ảnh vào kho này. Không truyền => không ghi (như trước).
+ * @param {() => (string|null)} [options.getOwnerId]  uid người đang đăng nhập lúc confirm; null => không ghi.
  */
 export function createUploadServices({
   mode = 'mock',
   imageProcessor = browserImageProcessor,
   generateId = defaultGenerateId,
   latencyMs,
+  mockImageStore = null,
+  getOwnerId = null,
 } = {}) {
   if (mode !== 'mock') {
     throw new Error('createUploadServices (H4A) chỉ hỗ trợ mode "mock". Chế độ thật thuộc H3B/H4B và chưa được nối.');
@@ -105,12 +111,23 @@ export function createUploadServices({
     },
   });
 
-  const uploadImage = createUploadImageHybrid({
+  const runUpload = createUploadImageHybrid({
     imageProcessor,
     uploadVariantsToCloudinary: createUploadVariantsToCloudinary({ cloudinaryUploader: mockUploader }),
     confirmCloudinaryUpload: createConfirmCloudinaryUpload({ backendApi: mockBackend }),
     generateId,
   });
+
+  // Mô phỏng việc Backend ghi images/{imageId} khi confirm thành công: CHỈ khi luồng trả về DONE, ghi vào kho MOCK dùng chung
+  // để Gallery/Dashboard/Chi tiết MOCK đọc được. Lỗi ở bất kỳ bước nào => không ghi gì (use case đã ném lỗi trước đó).
+  async function uploadImage(args) {
+    const outcome = await runUpload(args);
+    const ownerId = typeof getOwnerId === 'function' ? getOwnerId() : null;
+    if (mockImageStore && ownerId && outcome?.confirm?.status === 'DONE') {
+      mockImageStore.add(buildUploadedMockDoc({ ownerId, outcome }));
+    }
+    return outcome;
+  }
 
   // Nhắc người dùng nếu .env.local chọn Backend thật: trang này VẪN chỉ dùng MOCK (không gọi gì ra ngoài).
   // readBackendConfig chỉ đọc biến môi trường, không gọi mạng.
