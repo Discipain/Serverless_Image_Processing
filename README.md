@@ -14,9 +14,9 @@ API chính thức: [CONTRACT.md](CONTRACT.md). Lược đồ dữ liệu: [SCHEM
 |---|---|---|
 | Frontend React + Vite | `feat/web` | thư mục gốc (`src/`, `tests/`) |
 | Backend FastAPI | `feat/backend-integration-fix` | `backend/` |
-| **Bản RC1 đã ghép cả hai** | `release/rc1` | cả hai |
+| **Bản RC1 đã ghép cả hai** | `release/rc1-clean` | cả hai |
 
-Để kiểm thử toàn bộ hệ thống, hãy dùng nhánh **`release/rc1`**.
+Để kiểm thử toàn bộ hệ thống, hãy dùng nhánh **`release/rc1-clean`**.
 
 ## Chạy nhanh (MOCK, không cần tài khoản cloud)
 
@@ -25,7 +25,7 @@ Yêu cầu: Node.js `^20.19` hoặc `>=22.12`.
 ```bash
 git clone https://github.com/Discipain/Serverless_Image_Processing.git
 cd Serverless_Image_Processing
-git checkout release/rc1
+git checkout release/rc1-clean
 npm ci
 npm run dev            # mở http://localhost:5173
 ```

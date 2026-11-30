@@ -18,7 +18,7 @@ Phải đủ 4 điều kiện sau mới bắt đầu:
    - Chỉ xóa ảnh do chính kịch bản E2E tạo ra.
 4. **Cấp quyền admin cho tài khoản test.** Chủ dự án tự làm việc này bằng Admin SDK với key mới (xem mục 4). Không ai được tự cấp quyền admin cho tài khoản bất kỳ.
 
-## 1. Backend (nhánh `release/rc1` hoặc `feat/backend-integration-fix`, thư mục `backend/`)
+## 1. Backend (nhánh `release/rc1-clean` hoặc `feat/backend-integration-fix`, thư mục `backend/`)
 
 Tạo file `backend/.env` (đã bị `.gitignore` chặn, **không commit**) dựa trên `backend/.env.example`:
 
@@ -47,7 +47,7 @@ python -m pytest tests                       # phải đạt trước khi chạy
 uvicorn app.main:app --port 8000
 ```
 
-## 2. Frontend (`release/rc1` hoặc `feat/web`)
+## 2. Frontend (`release/rc1-clean` hoặc `feat/web`)
 
 Tạo file `.env.local`, hoặc `.env.e2e.local` để giữ riêng bộ cấu hình E2E (cả hai đều bị `.gitignore` chặn), dựa trên `.env.example`:
 

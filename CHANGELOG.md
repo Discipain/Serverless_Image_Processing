@@ -2,7 +2,7 @@
 
 ## [RC1] — 2026-11-30
 
-Bản phát hành thử nghiệm đầu tiên để cả nhóm kiểm thử. Nhánh: `release/rc1` (Frontend `feat/web` + Backend `feat/backend-integration-fix`).
+Bản phát hành thử nghiệm đầu tiên để cả nhóm kiểm thử. Nhánh: `release/rc1-clean` (Frontend `feat/web` + Backend `feat/backend-integration-fix`).
 
 ### Chức năng
 - Đăng nhập Google bằng Firebase Authentication. Có chế độ MOCK khi chưa cấu hình.
