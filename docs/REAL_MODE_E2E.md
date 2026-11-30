@@ -4,7 +4,9 @@
 
 ## 0. Điều kiện bắt buộc trước khi chạy E2E
 
-E2E thật **chưa được chạy**. Phải đủ 4 điều kiện sau mới bắt đầu:
+Trạng thái RC1: môi trường E2E đã được dựng (Firebase project test riêng, rules + indexes đã deploy, Cloudinary namespace `e2e`), nhưng **kịch bản ở mục 3 chưa được nghiệm thu đầy đủ trên trình duyệt**. Kết quả từng bước ghi vào [TESTING_CHECKLIST.md](TESTING_CHECKLIST.md).
+
+Phải đủ 4 điều kiện sau mới bắt đầu:
 
 1. **Chỉ dùng credentials mới, cấp riêng cho E2E.** Chủ dự án tạo service-account key và cấu hình Cloudinary cho môi trường test.
    Không dùng credential nào từng được chia sẻ qua repo, chat hay tài liệu.
@@ -16,7 +18,7 @@ E2E thật **chưa được chạy**. Phải đủ 4 điều kiện sau mới b�
    - Chỉ xóa ảnh do chính kịch bản E2E tạo ra.
 4. **Cấp quyền admin cho tài khoản test.** Chủ dự án tự làm việc này bằng Admin SDK với key mới (xem mục 4). Không ai được tự cấp quyền admin cho tài khoản bất kỳ.
 
-## 1. Backend (`feat/backend-integration-fix`, thư mục `backend/`)
+## 1. Backend (nhánh `release/rc1` hoặc `feat/backend-integration-fix`, thư mục `backend/`)
 
 Tạo file `backend/.env` (đã bị `.gitignore` chặn, **không commit**) dựa trên `backend/.env.example`:
 
@@ -31,6 +33,12 @@ Tạo file `backend/.env` (đã bị `.gitignore` chặn, **không commit**) d�
 | `UPLOAD_ENVIRONMENT` | `e2e` |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` |
 
+Muốn chạy E2E mà **không sửa** `backend/.env` đang dùng hằng ngày: đặt các biến E2E làm biến môi trường của tiến trình. Biến môi trường được ưu tiên hơn `.env`:
+
+```bash
+FIREBASE_PROJECT_ID=<project test> FIREBASE_CREDENTIALS_FILE=<key test, ngoài repo> UPLOAD_ENVIRONMENT=e2e \n  uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
 Chạy Backend:
 
 ```bash
@@ -39,9 +47,9 @@ python -m pytest tests                       # phải đạt trước khi chạy
 uvicorn app.main:app --port 8000
 ```
 
-## 2. Frontend (`feat/web`)
+## 2. Frontend (`release/rc1` hoặc `feat/web`)
 
-Tạo file `.env.local` (đã bị `.gitignore` chặn) dựa trên `.env.example`:
+Tạo file `.env.local`, hoặc `.env.e2e.local` để giữ riêng bộ cấu hình E2E (cả hai đều bị `.gitignore` chặn), dựa trên `.env.example`:
 
 | Biến | Giá trị REAL |
 |---|---|
@@ -56,7 +64,8 @@ Tạo file `.env.local` (đã bị `.gitignore` chặn) dựa trên `.env.exampl
 Chạy Frontend:
 
 ```bash
-npm run dev -- --force    # --force xóa cache transform cũ của Vite
+npm run dev -- --force                              # dùng .env.local
+npm run dev -- --mode e2e --force --port 5173 --strictPort   # dùng .env.e2e.local
 ```
 
 REAL chỉ bật khi đủ cả 4 điều kiện:

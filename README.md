@@ -1,15 +1,63 @@
-# Serverless_Image_Processing
-Đồ án Điện toán đám mây — Hệ thống xử lý ảnh tự động bằng Firebase (Storage + Functions + Firestore + Auth).
-## Hướng dẫn cài đặt & Deploy (Bản 0 đồng)
+# Serverless Image Processing
 
-1. Tạo file `.env` ở thư mục gốc và điền `firebaseConfig` + `VITE_CLOUDINARY_CLOUD_NAME` + `VITE_CLOUDINARY_UPLOAD_PRESET`.
-2. Cài thư viện và chạy local:
-   ```bash
-   npm install
-   npm run dev
-   ```
-3. Build và deploy lên Firebase Hosting + Firestore:
-   ```bash
-   npm run build
-   firebase deploy --only hosting,firestore
-   ```
+Đồ án Điện toán đám mây: ứng dụng web tối ưu và quản lý ảnh theo mô hình **Hybrid Edge-Cloud**.
+
+- Ảnh được kiểm tra và nén thành 3 bản WebP (thumbnail ≤200px, medium ≤800px, full) **ngay trên trình duyệt**.
+- Backend FastAPI cấp **chữ ký upload** → trình duyệt tải thẳng lên **Cloudinary** → Backend **xác minh** asset rồi ghi **Firestore**.
+- Đăng nhập Google bằng **Firebase Authentication**. Mỗi người chỉ xem và xóa được ảnh của mình. Trang Quản trị cần custom claim `admin`.
+
+API chính thức: [CONTRACT.md](CONTRACT.md). Lược đồ dữ liệu: [SCHEMA.md](SCHEMA.md).
+
+## Cấu trúc mã nguồn
+
+| Thành phần | Nhánh | Thư mục |
+|---|---|---|
+| Frontend React + Vite | `feat/web` | thư mục gốc (`src/`, `tests/`) |
+| Backend FastAPI | `feat/backend-integration-fix` | `backend/` |
+| **Bản RC1 đã ghép cả hai** | `release/rc1` | cả hai |
+
+Để kiểm thử toàn bộ hệ thống, hãy dùng nhánh **`release/rc1`**.
+
+## Chạy nhanh (MOCK, không cần tài khoản cloud)
+
+Yêu cầu: Node.js `^20.19` hoặc `>=22.12`.
+
+```bash
+git clone https://github.com/Discipain/Serverless_Image_Processing.git
+cd Serverless_Image_Processing
+git checkout release/rc1
+npm ci
+npm run dev            # mở http://localhost:5173
+```
+
+Không có `.env.local` thì ứng dụng chạy ở chế độ **MOCK**: đăng nhập giả lập, dữ liệu mẫu, có nhãn `MOCK` trên giao diện.
+
+## Chạy đầy đủ (REAL)
+
+REAL cần Firebase project, Cloudinary và Backend chạy cục bộ. Làm theo [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md):
+
+1. Cấu hình Firebase (Google Auth, Firestore, Web App) và deploy rules + indexes.
+2. Cấu hình Backend `backend/.env` (Python 3.12) rồi chạy `uvicorn app.main:app --port 8000`.
+3. Cấu hình Frontend `.env.local` với `VITE_*_MODE=real` rồi chạy `npm run dev`.
+
+> REAL chỉ bật khi chạy `npm run dev` với Backend ở `localhost`. Bản `npm run build` luôn ở MOCK hoặc báo lỗi cấu hình.
+
+## Kiểm thử
+
+| Lệnh | Ý nghĩa |
+|---|---|
+| `npm run lint` · `npm run build` | Frontend |
+| `node tests/smoke/<suite>.mjs .` | 13 smoke suite Frontend (không cần cloud) |
+| `cd backend && python -m pytest tests` | Backend (auth, Firestore, Cloudinary đều giả) |
+| `python backend/tests/offline_server.py --port 8765` + `node tests/integration/fe-be-offline.mjs . http://127.0.0.1:8765` | Tích hợp FE↔BE qua HTTP, không cloud |
+
+Checklist kiểm thử thủ công cho cả nhóm: [docs/TESTING_CHECKLIST.md](docs/TESTING_CHECKLIST.md). Kịch bản E2E REAL: [docs/REAL_MODE_E2E.md](docs/REAL_MODE_E2E.md).
+
+## Bảo mật
+
+- **Không commit** `.env`, `.env.local`, service-account JSON, OAuth client secret, refresh token hay Cloudinary API secret.
+  `.gitignore` đã chặn các file này và test `repo-hygiene` sẽ fail nếu chúng bị theo dõi.
+- Biến `VITE_*` được nhúng vào trình duyệt nên chỉ chứa cấu hình công khai. Secret chỉ đặt ở `backend/.env`.
+- Mỗi người dùng credential do nhóm trưởng cấp, không dùng lại khóa cũ đã từng chia sẻ.
+
+Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md).
