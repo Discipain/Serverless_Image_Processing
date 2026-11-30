@@ -1,5 +1,8 @@
 from fastapi.testclient import TestClient
 from backend.app.main import app
+import pytest
+
+pytestmark = pytest.mark.usefixtures("legacy_upload_compat")  # H4B-7B.2: các test này kiểm thử đường LEGACY; mặc định mới là "disabled" nên bật tương thích TƯỜNG MINH (xem conftest)
 
 client = TestClient(app)
 
@@ -7,7 +10,7 @@ client = TestClient(app)
 def test_uc01_valid_file_upload_url():
     res = client.post(
         "/images/upload-url",
-        headers={"X-User-Id": "user_A"},
+        headers={"Authorization": "Bearer token-user_A"},
         json={
             "filename": "avatar.png",
             "contentType": "image/png",
@@ -25,7 +28,7 @@ def test_uc01_valid_file_upload_url():
 def test_uc01_reject_invalid_extension():
     res = client.post(
         "/images/upload-url",
-        headers={"X-User-Id": "user_A"},
+        headers={"Authorization": "Bearer token-user_A"},
         json={
             "filename": "malware.exe",
             "contentType": "application/x-msdownload",
@@ -38,7 +41,7 @@ def test_uc01_reject_invalid_extension():
 def test_uc01_reject_oversize_file():
     res = client.post(
         "/images/upload-url",
-        headers={"X-User-Id": "user_A"},
+        headers={"Authorization": "Bearer token-user_A"},
         json={
             "filename": "huge.jpg",
             "contentType": "image/jpeg",
