@@ -147,3 +147,26 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+# Claude Code
+CLAUDE.md
+CLAUDE*.md
+.claude/
+prompt_frontend_react_v2.md
+# Claude Code personal configuration
+CLAUDE.local.md
+.claude/settings.local.json
+
+# ---- Bí mật / credentials: TUYỆT ĐỐI KHÔNG commit (kiểm tra bởi tests/smoke/repo-hygiene-smoke.mjs và backend/tests/test_repo_hygiene.py) ----
+credentials/
+**/credentials/
+*adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+client_secret*.json
+*oauth_tokens*.json
+*pkce_verifiers*.json
+*.pem
+*.key
+*.p12
+*.pfx
+backend/data/
