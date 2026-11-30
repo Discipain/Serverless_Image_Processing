@@ -10,7 +10,8 @@ E2E thật **chưa được chạy**. Phải đủ 4 điều kiện sau mới b�
    Không dùng credential nào từng được chia sẻ qua repo, chat hay tài liệu.
 2. **Đặt key mới ngoài repo.** Ví dụ `D:\LocalCredentials\sip-e2e-adminsdk.json`, rồi trỏ tới nó bằng `GOOGLE_APPLICATION_CREDENTIALS` hoặc `FIREBASE_CREDENTIALS_FILE`. `.gitignore` của cả hai repo đã chặn mọi tên file dạng `*adminsdk*.json`, `client_secret*.json` và `credentials/`. Các test `tests/smoke/repo-hygiene-smoke.mjs` (FE) và `backend/tests/test_repo_hygiene.py` (BE) sẽ **fail** nếu có file như vậy bị theo dõi.
 3. **Dùng namespace test cô lập:**
-   - Đặt `UPLOAD_ENVIRONMENT=e2e` để mọi `public_id` Cloudinary nằm dưới nhánh `e2e`, tách khỏi `dev`.
+   - Đặt `UPLOAD_ENVIRONMENT=e2e` (chỉ `[a-z0-9-]`, tối đa 20 ký tự) để mọi `public_id` có dạng `hybrid/e2e/<imageId>/...`, tách khỏi `dev`.
+   - `UPLOAD_ENVIRONMENT` **không** tách Firestore: collection `images` dùng chung trong project. Tốt nhất dùng một Firebase project riêng cho test; nếu dùng chung, `/admin/stats` sẽ đếm cả ảnh của người khác trong 24h.
    - Dùng **tài khoản Google test riêng** (không phải tài khoản thật của thành viên).
    - Chỉ xóa ảnh do chính kịch bản E2E tạo ra.
 4. **Cấp quyền admin cho tài khoản test.** Chủ dự án tự làm việc này bằng Admin SDK với key mới (xem mục 4). Không ai được tự cấp quyền admin cho tài khoản bất kỳ.
@@ -75,7 +76,7 @@ Thiếu một điều kiện thì trang hiện **lỗi cấu hình** và **khôn
 | 3 | `/gallery` | Ảnh vừa tải nằm đầu lưới, thumbnail tải từ `res.cloudinary.com` |
 | 4 | Bấm ảnh → `/gallery/{id}` | Xem được 3 phiên bản; F5 vẫn mở được |
 | 5 | Đăng nhập **tài khoản test B**, dán URL chi tiết ảnh của A | 403, không lộ thông tin ảnh |
-| 6 | Tài khoản A: Xóa ảnh → Xác nhận | 204, ảnh biến mất khỏi lưới; asset Cloudinary dưới `e2e/` bị xóa |
+| 6 | Tài khoản A: Xóa ảnh → Xác nhận | 204, ảnh biến mất khỏi lưới; 3 asset `hybrid/e2e/<imageId>/(thumb|medium|full)` bị xóa trên Cloudinary; doc `images/<imageId>` biến mất, `uploadGrants/<imageId>` chuyển `DELETED` |
 | 7 | Tài khoản **không** có claim admin mở `/admin` | Trang "không có quyền"; sidebar không có mục Quản trị |
 | 8 | Tài khoản admin (mục 4) bấm "Kiểm tra lại quyền", mở `/admin` | Số liệu 24h khớp số ảnh vừa tạo, với độ trễ cache tối đa 5 phút |
 | 9 | Đăng xuất | Về `/login`, không còn dữ liệu phiên cũ |
