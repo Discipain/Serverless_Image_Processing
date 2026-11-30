@@ -26,7 +26,11 @@ const TOOLS = [
 ];
 const ZOOM_MIN = 0.05;
 const ZOOM_MAX = 4;
-const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+// Nhường một nhịp cho trình duyệt vẽ trạng thái đang xuất (setTimeout vẫn chạy khi tab ở nền, khác requestAnimationFrame).
+const yieldToBrowser = () => new Promise((resolve) => setTimeout(resolve, 30));
+// Thiết bị ít RAM (navigator.deviceMemory <= 4 GB): giảm ngân sách bộ nhớ của Undo.
+const historyBudget = () =>
+  typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 4 ? 128 * 1024 * 1024 : undefined;
 
 /**
  * Không gian chỉnh sửa một ảnh đã giải mã.
@@ -37,7 +41,7 @@ export function EditorWorkspace({ source, onReplace }) {
   const services = useEditorServices();
   const uploadServices = useUploadServices();
   const imaging = services.imaging;
-  const [session] = useState(() => createEditorSession({ raster: source.raster, resize: imaging.resize }));
+  const [session] = useState(() => createEditorSession({ raster: source.raster, resize: imaging.resize, maxBytes: historyBudget() }));
   const disposeTimer = useRef(null);
   useEffect(() => {
     clearTimeout(disposeTimer.current); // StrictMode gắn lại ngay: không giải phóng
@@ -70,14 +74,16 @@ export function EditorWorkspace({ source, onReplace }) {
 
   useUnsavedChangesGuard(snap.dirty || saving);
 
-  // Đánh dấu đã lưu CHỈ khi luồng upload trả DONE (Backend xác nhận).
+  // Đánh dấu đã lưu CHỈ khi luồng upload trả DONE (Backend xác nhận), đúng phiên bản đã gửi đi (kể cả sau khi Thử lại).
   useEffect(() => {
     if (upload.state.phase === 'done' && saveTarget.current) {
+      session.markSaved(saveTarget.current);
       saveTarget.current = null;
-      session.markSaved();
     }
-    if (upload.state.phase === 'error') saveTarget.current = null;
   }, [upload.state.phase, session]);
+  // Lưu lỗi rồi người dùng sửa tiếp: Thử lại sẽ gửi bản CŨ => ẩn Thử lại, yêu cầu bấm Lưu ảnh để lưu bản mới nhất.
+  const [savingEntry, setSavingEntry] = useState(null);
+  const staleRetry = upload.state.phase === 'error' && savingEntry !== null && savingEntry !== snap.entry;
 
   // ---- xem trước ----
   const preview = useMemo(() => imaging.preview(snap.base, PREVIEW_MAX_EDGE), [imaging, snap.base]);
@@ -112,8 +118,17 @@ export function EditorWorkspace({ source, onReplace }) {
     setDraft(null);
     session.setParams(d);
   }, [session, setDraft]);
-  const undo = () => run(() => session.undo());
-  const redo = () => run(() => session.redo());
+  // Undo/Redo bỏ thông số đang kéo dở (chưa thành một bước).
+  const undo = () =>
+    run(() => {
+      setDraft(null);
+      session.undo();
+    });
+  const redo = () =>
+    run(() => {
+      setDraft(null);
+      session.redo();
+    });
 
   useEffect(() => {
     const onKey = (e) => {
@@ -121,16 +136,18 @@ export function EditorWorkspace({ source, onReplace }) {
       const k = e.key.toLowerCase();
       if (k === 'z' && !e.shiftKey) {
         e.preventDefault();
+        setDraft(null);
         session.undo();
       } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
         e.preventDefault();
+        setDraft(null);
         session.redo();
       }
     };
-    if (saving) return undefined;
+    if (saving || exportOpen) return undefined; // không đổi ảnh khi đang lưu hoặc khi hộp thoại tải xuống đang mở
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [session, saving]);
+  }, [session, saving, exportOpen, setDraft]);
 
   // ---- lưu: dùng lại đúng pipeline upload hiện có (signed ở REAL), luôn là ảnh MỚI với imageId mới ----
   async function save() {
@@ -139,11 +156,17 @@ export function EditorWorkspace({ source, onReplace }) {
     setPreparing(true);
     setNotice(null);
     try {
-      await nextFrame();
-      const full = renderEdits(snap.base, params, { scale: 1 });
-      const file = await buildEditedFile({ raster: full, sourceName: source.name, encode: imaging.encode });
-      saveTarget.current = file;
+      await yieldToBrowser();
+      const current = session.getSnapshot(); // sau commitDraft: đúng phiên bản sẽ lưu
+      const file = await buildEditedFile({
+        raster: renderEdits(current.base, current.params, { scale: 1 }),
+        sourceName: source.name,
+        encode: imaging.encode,
+      });
+      saveTarget.current = current.entry;
+      setSavingEntry(current.entry);
       setPreparing(false);
+      if (upload.state.phase !== 'idle') upload.reset(); // bỏ kết quả/lỗi của lần lưu trước
       upload.selectFile(file);
     } catch (error) {
       setPreparing(false);
@@ -210,9 +233,14 @@ export function EditorWorkspace({ source, onReplace }) {
         preparing={preparing}
         state={upload.state}
         isMock={uploadServices.mode === 'mock'}
+        stale={staleRetry}
         onRetry={upload.retry}
         onRestart={upload.restart}
-        onDismiss={upload.reset}
+        onDismiss={() => {
+          saveTarget.current = null;
+          setSavingEntry(null);
+          upload.reset();
+        }}
       />
 
       <div className="editor__body">
@@ -326,13 +354,16 @@ export function EditorWorkspace({ source, onReplace }) {
         </div>
       </footer>
 
-      <ExportDialog
-        open={exportOpen}
-        onClose={closeExport}
-        getRaster={getFullRaster}
-        encode={imaging.encode}
-        defaultName={`${baseName(source.name).replace(/(-edited)+$/i, '')}-edited`}
-      />
+      {/* Chỉ mount khi mở: mỗi lần mở là trạng thái mới, không bao giờ tải nhầm bản cũ. */}
+      {exportOpen && (
+        <ExportDialog
+          open
+          onClose={closeExport}
+          getRaster={getFullRaster}
+          encode={imaging.encode}
+          defaultName={`${baseName(source.name).replace(/(-edited)+$/i, '')}-edited`}
+        />
+      )}
     </section>
   );
 }

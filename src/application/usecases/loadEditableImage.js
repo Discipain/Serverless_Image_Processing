@@ -57,6 +57,10 @@ export function createLoadEditableImage({ getSource, isAllowedUrl, fetchImpl, ma
       }
       throw new AppError(ERROR_CODE.NETWORK, `Kho lưu trữ trả lỗi ${response.status} khi tải ảnh.`, { retryable: true });
     }
+    const declared = Number(response.headers?.get?.('content-length'));
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new AppError(ERROR_CODE.VALIDATION, `Ảnh lớn hơn ${Math.round(maxBytes / 1024 / 1024)} MB nên không mở được.`, { retryable: false });
+    }
     const blob = await response.blob();
     if (!blob || blob.size === 0) throw new AppError(ERROR_CODE.VALIDATION, 'Ảnh tải về bị rỗng.', { retryable: true });
     if (blob.size > maxBytes) {

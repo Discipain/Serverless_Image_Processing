@@ -154,6 +154,14 @@ try {
     const nb = (r) => Math.abs(px(r, 8, 8)[0] - px(r, 9, 8)[0]);
     check('làm mờ 3px làm mịn ô cờ (giảm chênh lệch láng giềng)', nb(run(checker, { blur: 3 })) < 60, String(nb(run(checker, { blur: 3 }))));
     check('làm mờ: ảnh xem trước thu nhỏ (scale 0.2) dùng bán kính tương ứng (0 => không đổi)', nb(run(checker, { blur: 2 }, 'original', 0.2)) === 255);
+    // Hồi quy review #3: làm mờ dùng bộ đệm theo hàng/cột — vẫn đúng trên ảnh chữ nhật và giữ màu phẳng
+    const rect = makeRaster(37, 19, (x, y) => ((x * 7 + y * 3) % 2 ? [240, 10, 90, 255] : [20, 200, 60, 128]));
+    const blurred = run(rect, { blur: 4 });
+    check('làm mờ/ảnh chữ nhật 37×19: kích thước giữ nguyên, alpha cũng được làm mịn', blurred.width === 37 && blurred.height === 19 && px(blurred, 18, 9)[3] > 128 && px(blurred, 18, 9)[3] < 255);
+    const flatBlur = run(flat([50, 150, 250]), { blur: 5 });
+    check('làm mờ/ảnh một màu không đổi màu', same(px(flatBlur, 2, 2), [50, 150, 250, 255]));
+    const pixelOpsSrc = fs.readFileSync(path.join(root, 'src/domain/editor/pixelOps.js'), 'utf8');
+    check('làm mờ/không cấp Float32Array cỡ cả ảnh', !/new Float32Array\(data\.length\)/.test(pixelOpsSrc));
     const edge = makeRaster(10, 1, (x) => (x < 5 ? [100, 100, 100, 255] : [160, 160, 160, 255]));
     const sh = run(edge, { sharpness: 100 });
     check('độ sắc nét tăng tương phản ở cạnh', px(sh, 4, 0)[0] < 100 && px(sh, 5, 0)[0] > 160);
@@ -234,6 +242,15 @@ try {
     s.reset();
     check('session/Đặt lại tất cả => ảnh gốc 8×6, không bộ lọc, vẫn Undo được', s.getSnapshot().base === s.original && s.getSnapshot().params.filter === 'original' && s.getSnapshot().canUndo);
     check('session/ảnh gốc không bị sửa sau mọi thao tác', same(px(src, 0, 0), uniq(0, 0)) && src.width === 8);
+    // Hồi quy review #2: chỉ phiên bản ĐÃ GỬI ĐI được coi là đã lưu
+    const s3 = createEditorSession({ raster: src });
+    s3.rotate('right');
+    const sentEntry = s3.getSnapshot().entry;
+    s3.flip('vertical'); // người dùng sửa tiếp khi đang lưu / sau khi lưu lỗi
+    s3.markSaved(sentEntry); // Backend xác nhận DONE cho bản đã gửi
+    check('session/lưu bản cũ xong nhưng ảnh đã đổi => vẫn "Chưa lưu"', s3.getSnapshot().dirty === true);
+    s3.undo();
+    check('session/Undo về đúng bản đã lưu => hết "Chưa lưu"', s3.getSnapshot().dirty === false && s3.getSnapshot().entry === sentEntry);
     const resizeCalls = [];
     const s2 = createEditorSession({ raster: src, resize: (r, w, h) => { resizeCalls.push([w, h]); return R.resizeRasterBilinear(r, w, h); } });
     s2.resize(4, 3);
@@ -308,6 +325,9 @@ try {
     await err('ảnh rỗng', { fetchImpl: async () => ok200(imgBlob(0)) }, {}, ERROR_CODE.VALIDATION);
     await err('không phải ảnh', { fetchImpl: async () => ok200(new Blob(['<html>'], { type: 'text/html' })) }, {}, ERROR_CODE.VALIDATION);
     await err('vượt dung lượng tối đa', { maxBytes: 100 }, {}, ERROR_CODE.VALIDATION);
+    let blobRead = false;
+    await err('Content-Length vượt giới hạn => từ chối TRƯỚC khi tải nội dung', { maxBytes: 100, fetchImpl: async () => ({ ok: true, status: 200, headers: { get: (h) => (h.toLowerCase() === 'content-length' ? '999999' : null) }, blob: async () => { blobRead = true; return imgBlob(); } }) }, {}, ERROR_CODE.VALIDATION);
+    check('mở ảnh/không đọc nội dung khi Content-Length đã vượt giới hạn', blobRead === false);
     await err('Backend báo 403 (ảnh của người khác)', { getSource: async () => { throw Object.assign(new Error('Forbidden'), { code: ERROR_CODE.FORBIDDEN }); } }, {}, ERROR_CODE.FORBIDDEN);
     await err('chưa đăng nhập', {}, { ownerId: null }, ERROR_CODE.UNAUTHENTICATED);
     const ac = new AbortController();
@@ -502,6 +522,17 @@ try {
     check('UI/canvas xem trước có nhãn truy cập', ws.includes('aria-label="Ảnh đang chỉnh sửa"'));
     const wsInvalidUpload = wrap(h(EditorWorkspace, { source }), { upload: { ...uploadReal, mode: 'invalid', configError: { message: 'Upload sai cấu hình' } } });
     check('UI/upload sai cấu hình: khóa nút Lưu, vẫn cho Tải xuống', wsInvalidUpload.includes('Upload sai cấu hình') && /disabled=""[^>]*aria-busy|<button type="button" class="btn btn--primary" disabled=""/.test(wsInvalidUpload));
+
+    // Hồi quy review #2: lưu lỗi rồi ảnh đã đổi => ẩn "Thử lại" (sẽ gửi bản cũ)
+    const { SaveStatus } = await load('/src/presentation/components/editor/SaveStatus.jsx');
+    const errState = { phase: 'error', error: { message: 'Mạng lỗi', retryable: true, restartable: false } };
+    const ss = (stale) => strip(renderToString(h(Router.MemoryRouter, null, h(SaveStatus, { preparing: false, state: errState, stale, onRetry() {}, onRestart() {}, onDismiss() {} }))));
+    check('lưu lỗi/ảnh chưa đổi => có nút "Thử lại"', ss(false).includes('Thử lại'));
+    check('lưu lỗi/ảnh ĐÃ đổi => ẩn "Thử lại", hướng dẫn lưu bản mới nhất', !ss(true).includes('Thử lại') && ss(true).includes('Lưu ảnh'));
+    check('lưu thành công/chỉ hiện khi có imageId từ DONE', !strip(renderToString(h(Router.MemoryRouter, null, h(SaveStatus, { state: { phase: 'done', result: null } })))).includes('Đã lưu'));
+    // Hồi quy review #1: hộp thoại tải xuống chỉ mount khi mở (không giữ kết quả mã hóa của bản cũ)
+    check('tải xuống/hộp thoại đóng thì không render (không giữ file cũ)', !ws.includes('export-dialog'));
+    check('tải xuống/hộp thoại chỉ mount khi mở', /\{exportOpen && \(/.test(fs.readFileSync(path.join(root, 'src/presentation/components/editor/EditorWorkspace.jsx'), 'utf8')));
 
     const nav = wrap(h(Header));
     check('UI/Sidebar có mục "Chỉnh sửa ảnh" tới /editor', nav.includes('href="/editor"') && nav.includes('Chỉnh sửa ảnh'));

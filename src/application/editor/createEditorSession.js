@@ -32,6 +32,7 @@ export function createEditorSession({ raster, resize = resizeRasterBilinear, onR
   function build() {
     const entry = history.current();
     snapshot = Object.freeze({
+      entry, // mục lịch sử hiện tại: định danh phiên bản để đối chiếu khi lưu
       base: entry.base,
       params: entry.params,
       width: entry.base.width,
@@ -116,10 +117,13 @@ export function createEditorSession({ raster, resize = resizeRasterBilinear, onR
       history.redo();
       notify();
     },
-    /** Đánh dấu trạng thái hiện tại đã được lưu (Backend xác nhận DONE). */
-    markSaved() {
+    /**
+     * Đánh dấu một phiên bản đã được lưu (Backend xác nhận DONE). `entry` = snapshot.entry lúc BẮT ĐẦU lưu (mặc định: hiện tại).
+     * Nếu ảnh đã đổi sau đó, ảnh hiện tại vẫn là "chưa lưu"; chỉ phiên bản đã gửi đi được coi là đã lưu.
+     */
+    markSaved(entry = current()) {
       if (disposed) return;
-      saved = current();
+      saved = entry;
       notify();
     },
     dispose() {

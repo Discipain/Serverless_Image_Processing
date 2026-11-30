@@ -14,7 +14,7 @@ const STAGE_TEXT = {
  * Trạng thái lưu bản chỉnh sửa (dùng lại state của luồng upload hiện có). Chỉ báo thành công khi luồng trả DONE.
  * `isMock`: lưu ở chế độ demo (chỉ tồn tại trong phiên).
  */
-export function SaveStatus({ preparing, state, isMock, onRetry, onRestart, onDismiss }) {
+export function SaveStatus({ preparing, state, isMock, stale = false, onRetry, onRestart, onDismiss }) {
   if (preparing) {
     return (
       <div className="editor-save editor-save--busy" role="status">
@@ -62,12 +62,13 @@ export function SaveStatus({ preparing, state, isMock, onRetry, onRestart, onDis
       <div className="editor-save editor-save--error" role="alert">
         <Icon name="alert" size={18} />
         <span>Chưa lưu được: {e.message}</span>
-        {e.retryable && (
+        {stale && <span>Ảnh đã thay đổi sau lần lưu này. Bấm “Lưu ảnh” để lưu bản mới nhất.</span>}
+        {!stale && e.retryable && (
           <button type="button" className="btn btn--ghost btn--sm" onClick={onRetry}>
             Thử lại
           </button>
         )}
-        {e.restartable && (
+        {!stale && e.restartable && (
           <button type="button" className="btn btn--ghost btn--sm" onClick={onRestart}>
             Lưu lại từ đầu
           </button>

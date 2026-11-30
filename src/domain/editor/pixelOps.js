@@ -107,38 +107,42 @@ function filterPixel(key, r, g, b) {
   }
 }
 
-/** Làm mờ hộp tách lớp (ngang rồi dọc) bán kính `radius` cho cả 4 kênh; 3 lượt xấp xỉ Gaussian. */
+/** Làm mờ một dãy pixel (hàng hoặc cột): `line` là bản sao dãy gốc, kết quả ghi về `data` tại `index(i)`. */
+function blurLine(data, line, count, radius, index) {
+  const span = radius * 2 + 1;
+  for (let c = 0; c < 4; c += 1) {
+    let acc = 0;
+    for (let k = -radius; k <= radius; k += 1) acc += line[Math.min(count - 1, Math.max(0, k)) * 4 + c];
+    for (let i = 0; i < count; i += 1) {
+      data[index(i) + c] = acc / span;
+      acc += line[Math.min(count - 1, i + radius + 1) * 4 + c] - line[Math.max(0, i - radius) * 4 + c];
+    }
+  }
+}
+
+/**
+ * Làm mờ hộp tách lớp (ngang rồi dọc) bán kính `radius` cho cả 4 kênh; 3 lượt xấp xỉ Gaussian.
+ * Chỉ dùng bộ đệm cỡ MỘT hàng/cột (không cấp bộ nhớ bằng cả ảnh) để ảnh 16 MP không làm tràn bộ nhớ.
+ */
 function boxBlurInPlace(data, width, height, radius, passes = 3) {
   if (radius < 1) return;
-  const tmp = new Float32Array(data.length);
-  const span = radius * 2 + 1;
+  const rowBuf = new Uint8ClampedArray(width * 4);
+  const colBuf = new Uint8ClampedArray(height * 4);
   for (let pass = 0; pass < passes; pass += 1) {
-    // ngang: data -> tmp
     for (let y = 0; y < height; y += 1) {
-      const row = y * width;
-      for (let c = 0; c < 4; c += 1) {
-        let acc = 0;
-        for (let k = -radius; k <= radius; k += 1) acc += data[(row + Math.min(width - 1, Math.max(0, k))) * 4 + c];
-        for (let x = 0; x < width; x += 1) {
-          tmp[(row + x) * 4 + c] = acc / span;
-          const outIdx = Math.max(0, x - radius);
-          const inIdx = Math.min(width - 1, x + radius + 1);
-          acc += data[(row + inIdx) * 4 + c] - data[(row + outIdx) * 4 + c];
-        }
-      }
+      const start = y * width * 4;
+      rowBuf.set(data.subarray(start, start + width * 4));
+      blurLine(data, rowBuf, width, radius, (x) => start + x * 4);
     }
-    // dọc: tmp -> data
     for (let x = 0; x < width; x += 1) {
-      for (let c = 0; c < 4; c += 1) {
-        let acc = 0;
-        for (let k = -radius; k <= radius; k += 1) acc += tmp[(Math.min(height - 1, Math.max(0, k)) * width + x) * 4 + c];
-        for (let y = 0; y < height; y += 1) {
-          data[(y * width + x) * 4 + c] = acc / span;
-          const outIdx = Math.max(0, y - radius);
-          const inIdx = Math.min(height - 1, y + radius + 1);
-          acc += tmp[(inIdx * width + x) * 4 + c] - tmp[(outIdx * width + x) * 4 + c];
-        }
+      for (let y = 0; y < height; y += 1) {
+        const i = (y * width + x) * 4;
+        colBuf[y * 4] = data[i];
+        colBuf[y * 4 + 1] = data[i + 1];
+        colBuf[y * 4 + 2] = data[i + 2];
+        colBuf[y * 4 + 3] = data[i + 3];
       }
+      blurLine(data, colBuf, height, radius, (y) => (y * width + x) * 4);
     }
   }
 }
