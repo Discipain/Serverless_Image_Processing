@@ -382,7 +382,7 @@ try {
   {
     // MOCK như trước
     let html = renderPage({ user: realUser }, h(GalleryPage));
-    check('MOCK/không Provider + Firebase thật -> nhãn MOCK, ghi chú chưa kết nối, thanh kịch bản MOCK', html.includes('MOCK') && html.includes('CHƯA kết nối Firestore') && html.includes('Thử trạng thái MOCK') && !html.includes('DỮ LIỆU THẬT'));
+    check('MOCK/không Provider + Firebase thật -> nhãn MOCK, ghi chú chưa kết nối, thanh kịch bản MOCK', html.includes('mock-badge') && html.includes('CHƯA kết nối Firestore') && html.includes('Thử trạng thái MOCK'));
     html = renderPage({ user: mockUser, isMock: true, mode: 'mock' }, h(GalleryPage), DEFAULT_GALLERY_SERVICES);
     check('MOCK/Provider mock + đăng nhập MOCK -> thanh kịch bản, không ghi chú Firestore, không nhãn THẬT', html.includes('Thử trạng thái MOCK') && !html.includes('CHƯA kết nối Firestore') && !html.includes('DỮ LIỆU THẬT'));
     check('MOCK/giữ ba kịch bản ?mock=normal|empty|error', ['?mock=empty', '?mock=error'].every((q) => html.includes(q)) && html.includes('Bình thường'));
@@ -404,7 +404,7 @@ try {
     check('real+đăng nhập MOCK/lỗi cấu hình, không request, không dữ liệu MOCK', htmlMockAuth.includes('đăng nhập MOCK') && spy.calls.length === 0 && !htmlMockAuth.includes('image-card'));
     const htmlReal = renderPage({ user: realUser }, h(GalleryPage), { mode: 'real', isMock: false, configError: null, listPage: spy });
     await tick(3);
-    check('real+Firebase thật/render đầu: nhãn DỮ LIỆU THẬT, đang tải, không nhãn MOCK, không thanh kịch bản', htmlReal.includes('DỮ LIỆU THẬT') && htmlReal.includes('Đang tải danh sách ảnh') && !htmlReal.includes('MOCK') && !htmlReal.includes('Thử trạng thái'));
+    check('real+Firebase thật/render đầu: mô tả thư viện, đang tải, không nhãn MOCK, không thanh kịch bản', htmlReal.includes('Quản lý và xem lại những hình ảnh đã được tối ưu') && htmlReal.includes('Đang tải danh sách ảnh') && !htmlReal.includes('MOCK') && !htmlReal.includes('Thử trạng thái'));
     check('real/render KHÔNG tạo request (spy = 0)', spy.calls.length === 0);
   }
   {
@@ -412,7 +412,7 @@ try {
     check('REAL Cloudinary/<img> dùng previewUrl https', cloud.includes(`src="${urlOf('img-0001', 't')}"`));
     check('REAL Cloudinary/alt theo tên ảnh, lazy, no-referrer', cloud.includes('alt="Anh Bien (1).png"') && cloud.includes('loading="lazy"') && /referrerPolicy="no-referrer"/i.test(cloud));
     check('REAL Cloudinary/không watermark MOCK, không thanh kịch bản', !cloud.includes('MOCK') && !cloud.includes('image-card__thumb-label') && !cloud.includes('Thử trạng thái'));
-    check('REAL Cloudinary/nhãn DỮ LIỆU THẬT + trạng thái Hoàn tất + dung lượng + tiết kiệm + thời gian', cloud.includes('DỮ LIỆU THẬT') && cloud.includes('Hoàn tất') && cloud.includes('Dung lượng gốc') && cloud.includes('2,3 MB') && cloud.includes('Tiết kiệm') && cloud.includes('83,2%') && cloud.includes('Tạo lúc'));
+    check('REAL Cloudinary/mô tả thư viện + trạng thái Hoàn tất + dung lượng + tiết kiệm + thời gian', cloud.includes('Quản lý và xem lại những hình ảnh đã được tối ưu') && cloud.includes('Hoàn tất') && cloud.includes('Dung lượng gốc') && cloud.includes('2,3 MB') && cloud.includes('Tiết kiệm') && cloud.includes('83,2%') && cloud.includes('Tạo lúc'));
     const xss = view(state({ items: [img('img-0002', { fileName: '<script>alert(1)</script>' })] }));
     check('REAL/tên ảnh được escape (không chèn HTML)', !xss.includes('<script>') && xss.includes('&lt;script&gt;'));
     const drive = mapGalleryImage(ddoc('FILE-9', 'uid-A', 3));
@@ -587,7 +587,7 @@ try {
   const importsOf = (code) => [...code.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
   const pfiles = ['src/presentation/hooks/galleryListController.js', 'src/presentation/hooks/useGalleryList.js', 'src/presentation/hooks/useGalleryServices.js',
     'src/presentation/contexts/GalleryServicesContext.js', 'src/presentation/components/gallery/galleryCardModel.js', 'src/presentation/components/gallery/ImageCard.jsx',
-    'src/presentation/components/gallery/RealGalleryView.jsx', 'src/presentation/components/common/RealBadge.jsx', 'src/presentation/pages/GalleryPage.jsx'];
+    'src/presentation/components/gallery/RealGalleryView.jsx', 'src/presentation/pages/GalleryPage.jsx'];
   for (const f of [...pfiles, 'src/app/createGalleryServices.js']) {
     const code = sstrip(read(f)); const n = path.basename(f);
     check(`mã nguồn ${n}/không console.*, storage, cookie, X-User-Id, fetch, XHR, Cloudinary uploader`, !/console\.|localStorage|sessionStorage|document\.cookie|x-user-id|\bfetch\s*\(|XMLHttpRequest|cloudinaryUploader|api\.cloudinary\.com/i.test(code));
@@ -612,7 +612,7 @@ try {
   check('mã nguồn main.jsx/nối GalleryServicesContext qua createGalleryServices({ authServices }); không đụng createBackendServices/Cloudinary', /createGalleryServices\(\{ authServices \}\)/.test(mainCode) && /GalleryServicesContext\.Provider/.test(mainCode) && !/createBackendServices|createCloudinaryServices|backendClient/.test(mainCode) && /createUploadServices/.test(mainCode));
   const upload = sstrip(read('src/presentation/pages/UploadPage.jsx')) + sstrip(read('src/presentation/hooks/useUploadFlow.js')) + sstrip(read('src/app/createUploadServices.js'));
   check('UploadPage H4A/không import Gallery, vẫn chỉ dùng MOCK', !/galleryListController|useGalleryList|GalleryServices|createGalleryServices|listGalleryImages/.test(upload) && !/createBackendServices|backendClient/.test(upload));
-  check('CSS/có kiểu cho nhãn thật, ảnh thẻ, nút tải thêm', /\.real-badge/.test(read('src/styles/index.css')) && /\.image-card__img/.test(read('src/styles/index.css')) && /\.gallery-more/.test(read('src/styles/index.css')));
+  check('CSS/có kiểu cho ảnh thẻ, nút tải thêm', /\.image-card__img/.test(read('src/styles/index.css')) && /\.gallery-more/.test(read('src/styles/index.css')));
   check('.env.example/ghi VITE_GALLERY_MODE=mock mặc định', /^VITE_GALLERY_MODE=mock$/m.test(read('.env.example')));
   check('mạng thật/0 lần gọi fetch/XHR toàn cục trong toàn bộ test', globalNetCalls === netBefore, String(globalNetCalls));
   check('console không bị ghi token hay header Authorization', logged.every((l) => !/TOKEN-|Bearer/.test(l)), logged.join(' | ').slice(0, 120));

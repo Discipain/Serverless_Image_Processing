@@ -584,13 +584,13 @@ try {
     const R = (mode, state, extra = {}) => strip(renderToString(h(Router.MemoryRouter, { initialEntries: ['/upload'] }, h(UploadFlowStatus, { state, mode, onRetry: noop, onRestart: noop, onCancel: noop, onReset: noop, ...extra }))));
     const base = { ...initialUploadState, phase: 'running', fileName: 'a.jpg', fileSize: 2_000_000, imageId: 'id-x' };
     let v = R('real', { ...base, stage: 'AUTHORIZING' });
-    check('ui/11. AUTHORIZING hiển thị "Đang xin quyền tải ảnh lên…" + nhãn REAL + nút Hủy', v.includes('Đang xin quyền tải ảnh lên') && v.includes('real-badge') && !v.includes('mock-badge') && v.includes('Hủy'));
+    check('ui/11. AUTHORIZING hiển thị "Đang xin quyền tải ảnh lên…" + KHÔNG nhãn MOCK + nút Hủy', v.includes('Đang xin quyền tải ảnh lên') && !v.includes('mock-badge') && !/MOCK|giả lập/.test(v) && v.includes('Hủy'));
     check('ui/ảnh được chọn + dung lượng ảnh gốc hiển thị', v.includes('a.jpg') && /1,9\s?MB|1\.9\s?MB|1,91|1\.91|MB/.test(v) && v.includes('(ảnh gốc)'));
     v = R('real', { ...base, stage: 'UPLOADING', progress: { variant: 'medium', variantPercent: 40, overallPercent: 55 }, variants: { thumbnail: { bytes: 1000, width: 200, height: 150 }, medium: { bytes: 20000, width: 800, height: 600 }, webp: { bytes: 300000, width: 4000, height: 3000 } } });
     check('ui/12. tiến độ upload REAL: <progress value=55>, không chữ "giả lập"/MOCK', v.includes('<progress') && v.includes('value="55"') && v.includes('Tiến độ upload: 55%') && !/giả lập|MOCK/.test(v));
     check('ui/kết quả xử lý biến thể (dung lượng + kích thước) hiển thị', v.includes('200×150') && v.includes('800×600') && v.includes('4000×3000'));
     v = R('real', { ...base, stage: 'CONFIRMING' });
-    check('ui/CONFIRMING REAL: "Đang chờ Backend xác nhận ảnh", có Hủy', v.includes('Đang chờ Backend xác nhận ảnh') && v.includes('Hủy'));
+    check('ui/CONFIRMING REAL: "Đang lưu ảnh vào thư viện", có Hủy', v.includes('Đang lưu ảnh vào thư viện') && v.includes('Hủy'));
     v = R('real', { ...base, stage: 'COMPRESSING' });
     check('ui/COMPRESSING REAL: không có Hủy', v.includes('Đang nén') && !v.includes('Hủy'));
     // MOCK giữ nguyên
@@ -602,9 +602,9 @@ try {
     const err = (over) => ({ message: 'm', code: 'NETWORK', kind: null, stage: 'CONFIRMING', imageId: 'id-e', retryable: true, uploadedVariants: ['thumbnail', 'medium', 'webp'], retryNotBefore: null, retryAfterSeconds: null, newSessionRequired: false, restartable: false, ...over });
     const errState = (over) => ({ ...initialUploadState, phase: 'error', error: err(over) });
     v = R('real', errState({}));
-    check('ui/REAL confirm lỗi: nút "Thử lại xác nhận (không upload lại)" bật, giải thích chưa DONE', v.includes('Thử lại xác nhận (không upload lại)') && !/disabled/.test(v) && v.includes('chưa được coi là hoàn tất') && v.includes('real-badge'));
+    check('ui/REAL confirm lỗi: nút "Thử lại xác nhận (không upload lại)" bật, giải thích chưa DONE', v.includes('Thử lại xác nhận (không upload lại)') && !/disabled/.test(v) && v.includes('Ảnh chưa được lưu xong') && !v.includes('mock-badge'));
     v = R('real', errState({ retryNotBefore: Date.now() + 120_000, retryAfterSeconds: 120, code: 'QUOTA_EXCEEDED' }));
-    check('ui/17. Retry-After: nút bị VÔ HIỆU HÓA kèm "chờ N giây" và nêu thời gian Backend yêu cầu', /disabled/.test(v) && /chờ (119|120) giây/.test(v) && v.includes('Backend yêu cầu chờ khoảng 120 giây'));
+    check('ui/17. Retry-After: nút bị VÔ HIỆU HÓA kèm "chờ N giây" và nêu thời gian cần chờ', /disabled/.test(v) && /chờ (119|120) giây/.test(v) && v.includes('Vui lòng chờ khoảng 120 giây'));
     v = R('real', errState({ retryNotBefore: Date.now() - 1000, retryAfterSeconds: 5, code: 'QUOTA_EXCEEDED' }));
     check('ui/18. mốc đã qua: nút bật lại (không disabled, không đếm ngược)', !/disabled/.test(v) && !/chờ \d+ giây\)/.test(v) && v.includes('Thử lại xác nhận'));
     // H4B-7B.2.1: đếm ngược tại từng thời điểm, độc lập với ngày giờ thật (đồng hồ ghim bằng withDateNow, luôn khôi phục)
@@ -625,22 +625,22 @@ try {
     check('ui/withDateNow luôn khôi phục Date.now (kể cả khi render ném lỗi), không rò sang test khác', threw && Date.now === realDateNow && Math.abs(Date.now() - realDateNow()) < 50);
     check('ui/remainingSeconds: làm tròn lên, 0 khi không mốc/đã qua', remainingSeconds(10_500, 10_000) === 1 && remainingSeconds(11_000, 10_000) === 1 && remainingSeconds(10_000, 10_000) === 0 && remainingSeconds(null, 1) === 0 && remainingSeconds(5, 10) === 0 && remainingSeconds(121_000, 0) === 121);
     v = R('real', errState({ kind: K.GRANT_EXPIRED, retryable: false, newSessionRequired: true, restartable: true, stage: 'UPLOADING', uploadedVariants: ['thumbnail'], message: 'Quyền upload đã hết hạn.' }));
-    check('ui/19. grant hết hạn: tiêu đề riêng, nút "Bắt đầu lại", KHÔNG nút Thử lại, nêu asset không bị tự xóa', v.includes('Quyền upload đã hết hạn') && v.includes('Bắt đầu lại (phiên upload mới)') && !v.includes('Thử lại') && v.includes('KHÔNG bị tự xóa'));
+    check('ui/19. grant hết hạn: tiêu đề riêng, nút "Bắt đầu lại", KHÔNG nút Thử lại, nêu ảnh chưa được lưu', v.includes('Quyền upload đã hết hạn') && v.includes('Bắt đầu lại (phiên upload mới)') && !v.includes('Thử lại') && v.includes('nhưng ảnh chưa được lưu'));
     v = R('real', errState({ kind: K.ASSETS_MISMATCH, retryable: false, newSessionRequired: true, restartable: false }));
     check('ui/E. 409 không retry được, không restartFile: KHÔNG có Thử lại/Bắt đầu lại; chỉ Chọn ảnh khác', !v.includes('Thử lại') && !v.includes('Bắt đầu lại') && v.includes('Chọn ảnh khác'));
     v = R('real', errState({ code: 'CANCELLED', stage: 'UPLOADING', uploadedVariants: ['thumbnail'] }));
-    check('ui/hủy REAL: "Đã hủy", nêu hủy không bảo đảm server chưa nhận, vẫn thử lại được', v.includes('Đã hủy') && v.includes('không bảo đảm') && v.includes('Thử lại upload'));
+    check('ui/hủy REAL: "Đã hủy", nêu yêu cầu đã gửi vẫn có thể được xử lý, vẫn thử lại được', v.includes('Đã hủy') && v.includes('vẫn có thể được hệ thống xử lý') && v.includes('Thử lại upload'));
     v = R('real', errState({ code: 'CANCELLED', kind: K.AUTH_CHANGED, retryable: false, uploadedVariants: [] }));
     check('ui/đổi tài khoản: tiêu đề "Tài khoản đã thay đổi", không nút thử lại', v.includes('Tài khoản đã thay đổi') && !v.includes('Thử lại'));
     v = R('real', errState({ stage: 'AUTHORIZING', kind: K.SIGNED_UNAVAILABLE, code: 'CONFIG', retryable: false, uploadedVariants: [] }));
-    check('ui/14. lỗi authorize/cấu hình Backend: tiêu đề rõ, không thử lại', v.includes('Backend chưa bật upload có chữ ký') && !v.includes('Thử lại') && v.includes('role="alert"'));
+    check('ui/14. lỗi authorize/cấu hình Backend: tiêu đề rõ, không thử lại', v.includes('Chức năng tải ảnh đang tạm tắt') && !v.includes('Thử lại') && v.includes('role="alert"'));
     v = R('real', errState({ stage: 'AUTHORIZING', retryable: true, uploadedVariants: [] }));
     check('ui/authorize retry được: nhãn "Thử lại xin quyền tải ảnh lên"', v.includes('Thử lại xin quyền tải ảnh lên'));
     // DONE REAL
     const wd = world();
     wd.ctl.selectFile(jpeg()); await wd.idle();
     v = R('real', wd.state());
-    check('ui/13. kết quả REAL: "Hoàn tất", DONE (Backend đã xác nhận), nhãn REAL, KHÔNG chữ MOCK/giả lập', v.includes('Hoàn tất') && v.includes('DONE (Backend đã xác nhận)') && v.includes('real-badge') && !/MOCK|giả lập|GIẢ LẬP/.test(v));
+    check('ui/13. kết quả REAL: "Hoàn tất", đã lưu vào thư viện, KHÔNG chữ MOCK/giả lập, KHÔNG lộ public_id/URL kỹ thuật', v.includes('Hoàn tất') && v.includes('lưu vào thư viện của bạn') && !/MOCK|giả lập|GIẢ LẬP/.test(v) && !v.includes('public_id'));
     check('ui/kết quả REAL: nút "Xem thư viện ảnh" trỏ đúng /gallery, không ảnh giả', /<a[^>]+href="\/gallery"[^>]*>Xem thư viện ảnh/.test(v) && !/<img[^>]+res\.cloudinary\.com/.test(v) && v.includes('Tải ảnh khác'));
     check('27. DOM kết quả REAL không chứa signature/api_key/token/Bearer/session/authorization', !/signature|api_key|token|Bearer|authoriz|timestamp|a{40}/i.test(v.replace(/Tải ảnh/g, '')), v.match(/signature|api_key|token|Bearer|authoriz|timestamp/i)?.[0]);
     const failedWorld = world();
@@ -667,11 +667,11 @@ try {
     check('trang/1. MOCK: banner MOCK, nhãn MOCK, thanh kịch bản 8 mục, có vùng chọn ảnh', p.includes('MOCK – Không upload Cloudinary') && /Tải ảnh lên[\s\S]{0,40}mock-badge/.test(p) && (p.match(/scenario-bar__link/g) || []).length >= 8 && p.includes('type="file"') && !p.includes('real-badge'));
     const realSvc = world().services;
     p = page(realSvc);
-    check('trang/3. REAL: nhãn REAL trên tiêu đề, banner REAL, có vùng chọn ảnh', /Tải ảnh lên[\s\S]{0,40}real-badge/.test(p) && p.includes('REAL – Ảnh sẽ được tải lên Cloudinary') && p.includes('type="file"'));
+    check('trang/3. REAL: mô tả cho người dùng, KHÔNG thông báo kỹ thuật, có vùng chọn ảnh', p.includes('Tải lên và tối ưu hình ảnh của bạn') && !/REAL|Firestore|môi trường phát triển|ảnh thử/.test(p) && p.includes('type="file"'));
     check('trang/3. REAL: KHÔNG banner MOCK, KHÔNG thanh kịch bản, KHÔNG nhãn MOCK, không có request khi render', !p.includes('MOCK – Không upload') && !p.includes('scenario-bar') && !p.includes('mock-badge') && netCalls.length === 0);
     const inv = createUploadModeServices({ env: { ...REAL_ENV, VITE_UPLOAD_MODE: 'yes' }, isDev: true, authServices: authReal(), createMockServices: () => mockSvc });
     p = page(inv);
-    check('trang/8. invalid: LỖI CẤU HÌNH, KHÔNG vùng chọn ảnh, KHÔNG MOCK, KHÔNG nhãn', p.includes('Lỗi cấu hình Upload') && p.includes('role="alert"') && p.includes('không hợp lệ') && !p.includes('type="file"') && !p.includes('mock-badge') && !p.includes('real-badge') && !p.includes('scenario-bar') && p.includes('không dùng MOCK'));
+    check('trang/8. invalid: LỖI CẤU HÌNH, KHÔNG vùng chọn ảnh, KHÔNG MOCK, KHÔNG nhãn', p.includes('Lỗi cấu hình Upload') && p.includes('role="alert"') && p.includes('không hợp lệ') && !p.includes('type="file"') && !p.includes('mock-badge') && !p.includes('real-badge') && !p.includes('scenario-bar') && p.includes('tạm thời không khả dụng'));
     const remote = createUploadModeServices({ env: { ...REAL_ENV, VITE_API_BASE_URL: 'https://api.example.com' }, isDev: true, authServices: authReal(), createMockServices: () => mockSvc });
     p = page(remote);
     check('trang/5. REAL với Backend từ xa: lỗi cấu hình nêu "Backend localhost", không upload', p.includes('Backend localhost') && !p.includes('type="file"'));

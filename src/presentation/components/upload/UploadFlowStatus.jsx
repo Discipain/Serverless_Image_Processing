@@ -5,7 +5,6 @@ import { sumProcessedSize } from '../../../domain/models/image';
 import { ROUTES } from '../../constants/routes';
 import { formatBytes, formatSavedPercent, remainingSeconds } from '../../utils/format';
 import { MockBadge } from '../common/MockBadge';
-import { RealBadge } from '../common/RealBadge';
 import { Icon } from '../common/Icon';
 import { ImageComparison } from './ImageComparison';
 
@@ -21,8 +20,8 @@ const STAGE_TEXT = {
     VALIDATING: 'Đang kiểm tra file…',
     COMPRESSING: 'Đang nén thành 3 bản WebP (thumbnail, medium, full) ngay trên trình duyệt…',
     AUTHORIZING: 'Đang xin quyền tải ảnh lên…',
-    UPLOADING: 'Đang tải 3 biến thể lên Cloudinary (có chữ ký của Backend)…',
-    CONFIRMING: 'Đang chờ Backend xác nhận ảnh…',
+    UPLOADING: 'Đang tải 3 phiên bản ảnh lên…',
+    CONFIRMING: 'Đang lưu ảnh vào thư viện…',
   },
 };
 
@@ -53,9 +52,9 @@ const ERROR_TITLE = {
 // Tiêu đề theo `details.kind` của luồng Signed Upload (ưu tiên hơn tiêu đề theo code).
 const KIND_TITLE = {
   GRANT_EXPIRED: 'Quyền upload đã hết hạn',
-  AUTHORIZE_UNSUPPORTED: 'Backend chưa hỗ trợ upload có chữ ký',
-  SIGNED_UNAVAILABLE: 'Backend chưa bật upload có chữ ký',
-  ASSETS_NOT_FOUND: 'Backend chưa thấy ảnh trên Cloudinary',
+  AUTHORIZE_UNSUPPORTED: 'Hệ thống tải ảnh chưa sẵn sàng',
+  SIGNED_UNAVAILABLE: 'Chức năng tải ảnh đang tạm tắt',
+  ASSETS_NOT_FOUND: 'Chưa xác minh được ảnh đã tải lên',
   AUTH_CHANGED: 'Tài khoản đã thay đổi',
   SESSION_OWNER_MISMATCH: 'Phiên upload không thuộc tài khoản này',
 };
@@ -63,7 +62,7 @@ const KIND_TITLE = {
 const VARIANT_LABEL = { thumbnail: 'Thumbnail (≤200px)', medium: 'Medium (≤800px)', webp: 'Full WebP' };
 
 function ModeBadge({ mode }) {
-  return mode === 'real' ? <RealBadge label="REAL" /> : <MockBadge />;
+  return mode === 'real' ? null : <MockBadge />;
 }
 
 // Đếm ngược tới `notBefore`. Interval chỉ chạy khi còn thời gian; dọn khi hết giờ, khi đổi mốc hoặc khi unmount. KHÔNG gọi gì khi về 0.
@@ -192,7 +191,7 @@ function ProgressBlock({ state, mode, onCancel }) {
               </button>
             </div>
           )}
-          {state.imageId && (
+          {!real && state.imageId && (
             <TechDetails>
               <p className="upload-status__muted">
                 imageId (tạo một lần trước khi nén): <code>{state.imageId}</code>
@@ -269,15 +268,16 @@ function ResultBlock({ result, onReset }) {
 
 // Kết quả REAL: chỉ hiển thị khi use case đã nhận DONE hợp lệ từ Backend. Không hiển thị chữ ký, token, session hay response authorize.
 function RealResultBlock({ result, onReset }) {
-  const { file, processed, assets, confirm, imageId } = result;
+  const { file, processed, confirm } = result;
   const blobs = processed.blobs;
   const existing = Array.isArray(result.existingVariants) ? result.existingVariants : [];
   return (
     <div className="upload-result" role="status">
       <h2 className="upload-result__title">
         <Icon name="check" size={22} />
-        Hoàn tất <RealBadge label="REAL" />
+        Hoàn tất
       </h2>
+      <p className="upload-status__muted">Ảnh đã được tối ưu và lưu vào thư viện của bạn.</p>
       <div className="upload-result__layout">
         <ImageComparison before={file} after={blobs.webp} beforeLabel="Gốc" afterLabel="WebP full" />
         <div className="result-metrics">
@@ -286,29 +286,21 @@ function RealResultBlock({ result, onReset }) {
           <Metric label="Kích thước" value={`${processed.width}×${processed.height}`} />
           <Metric label="Thời gian nén" value={`${processed.processingMs} ms`} />
           <Metric
-            label="Tiết kiệm (Backend)"
+            label="Tiết kiệm dung lượng"
             value={confirm.savedPercent === null ? '—' : `${confirm.savedPercent}%`}
             accent={confirm.savedPercent !== null}
           />
         </div>
       </div>
-      <TechDetails>
-        <dl className="upload-result__list">
-          <Row label="imageId"><code>{imageId}</code></Row>
-          <Row label="Trạng thái">DONE (Backend đã xác nhận)</Row>
-          <Row label="File gốc">{file.name} · {formatBytes(file.size)} · {processed.width}×{processed.height}</Row>
-          {Object.keys(VARIANT_LABEL).map((key) => (
-            <Row key={key} label={VARIANT_LABEL[key]}>
-              {formatBytes(blobs[key].size)} · URL: <code>{assets[key].secureUrl}</code> · public_id: <code>{assets[key].publicId}</code>
-            </Row>
-          ))}
-          <Row label="Thời gian nén">{processed.processingMs} ms</Row>
-          <Row label="savedPercent từ Backend">{confirm.savedPercent === null ? 'không có (Backend không trả)' : `${confirm.savedPercent}%`}</Row>
-        </dl>
-      </TechDetails>
+      <dl className="upload-result__list">
+        <Row label="Tên ảnh">{file.name}</Row>
+        {Object.keys(VARIANT_LABEL).map((key) => (
+          <Row key={key} label={VARIANT_LABEL[key]}>{formatBytes(blobs[key].size)}</Row>
+        ))}
+      </dl>
       {existing.length > 0 && (
         <p className="upload-status__muted">
-          Cloudinary báo biến thể {existing.join(', ')} đã tồn tại từ lần gửi trước (không phải upload mới); Backend vẫn đã xác minh ảnh.
+          Phiên bản {existing.join(', ')} đã có sẵn từ lần tải trước; ảnh vẫn được lưu thành công.
         </p>
       )}
       <div className="upload-status__actions">
@@ -348,7 +340,7 @@ function ErrorBlock({ error, mode, onRetry, onRestart, onReset }) {
       {error.stage === 'UPLOADING' && orphan > 0 && (
         <p className="upload-status__muted">
           {real
-            ? `${orphan} biến thể đã tải lên Cloudinary (${error.uploadedVariants.join(', ')}) KHÔNG bị tự xóa và chưa được xác nhận với Backend.`
+            ? `Đã tải lên ${orphan}/3 phiên bản (${error.uploadedVariants.join(', ')}) nhưng ảnh chưa được lưu. Hãy thử lại.`
             : `${orphan} biến thể đã “upload” giả lập (${error.uploadedVariants.join(', ')}). Với Cloudinary thật, đây sẽ là ảnh mồ côi cần Backend xử lý.`}
         </p>
       )}
@@ -357,20 +349,20 @@ function ErrorBlock({ error, mode, onRetry, onRestart, onReset }) {
       )}
       {error.stage === 'CONFIRMING' && real && error.retryable && (
         <p className="upload-status__muted">
-          Ảnh chưa được coi là hoàn tất (chưa DONE). Backend có thể đã ghi nhận lần xác nhận trước; thử lại chỉ gửi xác nhận, dùng lại cùng imageId, không upload lại.
+          Ảnh chưa được lưu xong. Bấm thử lại để hoàn tất — không cần tải ảnh lên lại.
         </p>
       )}
       {real && error.code === ERROR_CODE.CANCELLED && error.kind !== 'AUTH_CHANGED' && (
         <p className="upload-status__muted">
-          Hủy ở trình duyệt không bảo đảm Cloudinary hoặc Backend chưa nhận dữ liệu của yêu cầu đã gửi đi.
+          Yêu cầu đã gửi đi trước khi hủy vẫn có thể được hệ thống xử lý.
         </p>
       )}
       {error.retryAfterSeconds && (
-        <p className="upload-status__muted">Backend yêu cầu chờ khoảng {error.retryAfterSeconds} giây trước khi thử lại.</p>
+        <p className="upload-status__muted">Vui lòng chờ khoảng {error.retryAfterSeconds} giây trước khi thử lại.</p>
       )}
       {error.imageId && (
         <p className="upload-status__muted">
-          imageId: <code>{error.imageId}</code>
+          Mã tham chiếu: <code>{error.imageId}</code>
         </p>
       )}
       <div className="upload-status__actions">

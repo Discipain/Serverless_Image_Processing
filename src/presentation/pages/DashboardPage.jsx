@@ -13,7 +13,6 @@ import { safePreviewUrl, toCardModel } from '../components/gallery/galleryCardMo
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { MockBadge } from '../components/common/MockBadge';
-import { RealBadge } from '../components/common/RealBadge';
 import { Icon } from '../components/common/Icon';
 
 const RECENT_COUNT = 8;
@@ -48,7 +47,7 @@ function RealDashboard({ services }) {
   const list = useGalleryList({ ownerId, listPage: services.listPage, pageSize: PAGE_SIZE });
   if (authIsMock) {
     return (
-      <DashboardFrame badge={<RealBadge />}>
+      <DashboardFrame>
         <ErrorState
           title="Cấu hình Gallery REAL không hợp lệ"
           error={{ message: 'Gallery REAL cần đăng nhập Firebase thật; phiên hiện tại là đăng nhập MOCK nên không tải dữ liệu.' }}
@@ -59,7 +58,6 @@ function RealDashboard({ services }) {
   const loading = list.status === 'loading' || list.status === 'idle';
   return (
     <DashboardContent
-      badge={<RealBadge />}
       loading={loading}
       error={list.status === 'error' ? list.error : null}
       onRetry={list.reload}
@@ -91,7 +89,7 @@ function DashboardFrame({ badge = null, children }) {
       <header className="page-header page-header--row">
         <div>
           <h1 id="dashboard-title">Tổng quan {badge}</h1>
-          <p className="page-header__text">Ảnh mới nhất và số liệu tối ưu của bạn.</p>
+          <p className="page-header__text">Theo dõi hiệu quả xử lý và quản lý hình ảnh của bạn.</p>
         </div>
         <div className="page-header__actions">
           <Link to={ROUTES.upload} className="btn btn--primary">
@@ -168,14 +166,14 @@ function DashboardContent({ badge, loading, error, onRetry, items, hasMore, note
           label="Dung lượng gốc"
           loading={loading}
           value={m.originalTotal === null ? null : formatBytes(m.originalTotal)}
-          hint={m.originalTotal === null ? 'Backend chưa trả dung lượng gốc' : `Từ ${m.originalCount}/${m.count} ảnh có dữ liệu`}
+          hint={m.originalTotal === null ? 'Chưa có dữ liệu' : `Từ ${m.originalCount}/${m.count} ảnh có dữ liệu`}
         />
         <StatCard
           icon="layers"
           label="Sau khi nén"
           loading={loading}
           value={m.processedTotal === null ? null : formatBytes(m.processedTotal)}
-          hint={m.processedTotal === null ? 'Backend chưa trả dung lượng sau xử lý' : `Từ ${m.processedCount}/${m.count} ảnh có dữ liệu`}
+          hint={m.processedTotal === null ? 'Chưa có dữ liệu' : `Từ ${m.processedCount}/${m.count} ảnh có dữ liệu`}
         />
         <StatCard
           icon="zap"

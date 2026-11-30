@@ -122,13 +122,12 @@ export function LoginPage() {
 
           {isMock && (
             <p className="login__note">
-              <MockBadge /> Đây là đăng nhập giả lập: không dùng Firebase Authentication và không có Firebase ID
-              token thật. Để đăng nhập Google thật, tạo .env.local với các biến VITE_FIREBASE_* (xem .env.example).
+              <MockBadge /> Chế độ demo: đăng nhập giả lập, không dùng tài khoản Google thật.
             </p>
           )}
 
           {mode === 'firebase' && (
-            <p className="login__note">Đăng nhập bằng Firebase Authentication (Google).</p>
+            <p className="login__note">Đăng nhập an toàn bằng tài khoản Google của bạn.</p>
           )}
 
           <Link to={ROUTES.home} className="login__back">

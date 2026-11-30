@@ -16,7 +16,6 @@ import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { LoadingState } from '../components/common/LoadingState';
 import { MockBadge } from '../components/common/MockBadge';
-import { RealBadge } from '../components/common/RealBadge';
 import { Icon } from '../components/common/Icon';
 
 const VARIANTS = [
@@ -142,7 +141,6 @@ function RealImageDetail({ services, imageId }) {
     <>
       <DetailView
         model={model}
-        badge={<RealBadge />}
         actions={
           canDelete && (
             <button
@@ -307,6 +305,7 @@ function DetailView({ model, badge, actions = null, alert = null }) {
     ['Thời gian nén', model.processingMs !== null ? `${model.processingMs} ms` : '—'],
     ['Kích thước', model.width && model.height ? `${model.width}×${model.height}` : '—'],
     ['Nguồn', PROVIDER_LABEL[model.provider] ?? '—'],
+    ['Mã ảnh', <code key="id">{model.imageId}</code>],
   ];
 
   return (
@@ -378,14 +377,6 @@ function DetailView({ model, badge, actions = null, alert = null }) {
             ))}
           </dl>
           {model.errorReason && <p className="image-card__error">Lý do lỗi: {model.errorReason}</p>}
-          <details className="tech-details">
-            <summary>Chi tiết kỹ thuật</summary>
-            <div className="tech-details__body">
-              <p className="upload-status__muted">
-                imageId: <code>{model.imageId}</code>
-              </p>
-            </div>
-          </details>
           <p className="upload-status__muted">
             So sánh trước/sau chỉ có ngay sau khi tải lên, vì ảnh gốc không được lưu trên cloud.
           </p>

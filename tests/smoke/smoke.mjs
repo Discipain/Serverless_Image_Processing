@@ -238,7 +238,7 @@ await withServer({}, async (s) => {
   check('Login/firebase -> nút Google, không MOCK', html.includes('Đăng nhập với Google') && !html.includes('(MOCK)'));
 
   html = strip(render({ isMock: true, mode: 'mock' }, React.createElement(LoginPage)));
-  check('Login/mock -> nút MOCK + ghi rõ không có token thật', html.includes('Đăng nhập (MOCK)') && html.includes('không có Firebase ID token thật'));
+  check('Login/mock -> nút MOCK + ghi rõ đăng nhập giả lập', html.includes('Đăng nhập (MOCK)') && html.includes('đăng nhập giả lập') && html.includes('mock-badge'));
 
   html = strip(render(
     { mode: 'misconfigured', configError: { message: 'Cấu hình Firebase chưa đầy đủ: thiếu VITE_FIREBASE_PROJECT_ID', missing: ['VITE_FIREBASE_PROJECT_ID'] } },

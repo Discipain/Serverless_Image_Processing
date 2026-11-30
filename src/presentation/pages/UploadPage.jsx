@@ -6,7 +6,6 @@ import { ROUTES } from '../constants/routes';
 import { useUploadServices } from '../hooks/useUploadServices';
 import { useUploadFlow } from '../hooks/useUploadFlow';
 import { MockBadge } from '../components/common/MockBadge';
-import { RealBadge } from '../components/common/RealBadge';
 import { UploadFlowStatus } from '../components/upload/UploadFlowStatus';
 import { Icon } from '../components/common/Icon';
 
@@ -40,32 +39,24 @@ export function UploadPage() {
     <section aria-labelledby="upload-title">
       <header className="page-header">
         <h1 id="upload-title">
-          Tải ảnh lên {mode === 'real' ? <RealBadge label="REAL" /> : mode === 'mock' ? <MockBadge /> : null}
+          Tải ảnh lên {mode === 'mock' ? <MockBadge /> : null}
         </h1>
         <p className="page-header__text">
-          {mode === 'real'
-            ? 'Ảnh được kiểm tra, nén thành 3 phiên bản WebP (thumbnail, medium, full) ngay trên trình duyệt, xin quyền tải lên từ Backend, tải lên Cloudinary bằng chữ ký rồi chờ Backend xác nhận.'
-            : 'Ảnh được kiểm tra, nén thành 3 phiên bản WebP (thumbnail, medium, full) ngay trên trình duyệt rồi chạy qua luồng Hybrid giả lập.'}
+          Tải lên và tối ưu hình ảnh của bạn một cách nhanh chóng.
         </p>
       </header>
 
       {mode === 'mock' && (
         <p className="mock-banner" role="note">
-          <strong>MOCK – Không upload Cloudinary, không ghi Firestore.</strong> Bước nén là thật nhưng chỉ chạy trong
-          trình duyệt; upload và xác nhận Backend đều là giả lập, kết quả không phải dữ liệu thật.
-        </p>
-      )}
-      {mode === 'real' && (
-        <p className="notice" role="note">
-          <strong>REAL – Ảnh sẽ được tải lên Cloudinary và ghi vào Firestore qua Backend (môi trường phát triển).</strong> Chỉ dùng ảnh thử
-          không nhạy cảm. Upload dùng chữ ký do Backend cấp; nếu cấu hình sai, trang báo lỗi cấu hình chứ không tự đổi chế độ.
+          <strong>MOCK – Không upload Cloudinary, không ghi Firestore.</strong> Chế độ demo: ảnh chỉ được nén trên
+          trình duyệt, kết quả không được lưu.
         </p>
       )}
       {mode === 'invalid' && (
         <div className="upload-status upload-status--error" role="alert">
           <p className="upload-status__title">Lỗi cấu hình Upload</p>
           <p>{services.configError?.message}</p>
-          <p className="upload-status__muted">Trang không upload gì, không dùng MOCK và không upload không ký thay thế.</p>
+          <p className="upload-status__muted">Chức năng tải ảnh tạm thời không khả dụng. Vui lòng liên hệ quản trị viên.</p>
         </div>
       )}
       {services.notice && (
@@ -126,7 +117,7 @@ export function UploadPage() {
             <Icon name="image" size={18} />
             Chọn ảnh
           </button>
-          <p className="dropzone__hint">Mỗi lần tải lên 1 ảnh. Ảnh được nén thành 3 bản WebP trước khi gửi đi.</p>
+          <p className="dropzone__hint">Mỗi lần tải lên 1 ảnh. Ảnh được tối ưu thành 3 kích thước trước khi lưu.</p>
         </div>
       )}
 

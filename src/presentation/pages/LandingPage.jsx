@@ -8,8 +8,8 @@ import { PipelineIllustration } from '../components/common/PipelineIllustration'
 const STEPS = [
   { title: 'Chọn ảnh', text: 'Kéo thả hoặc chọn ảnh JPG, PNG, WebP tối đa 10 MB. File được kiểm tra ngay trên trình duyệt.' },
   { title: 'Nén trên trình duyệt', text: 'Ảnh được nén thành 3 bản WebP: thumbnail (≤200px), medium (≤800px) và full.' },
-  { title: 'Upload có chữ ký', text: 'Backend cấp chữ ký, trình duyệt tải 3 bản WebP thẳng lên Cloudinary.' },
-  { title: 'Xác minh & lưu', text: 'Backend kiểm tra ảnh trên Cloudinary rồi mới ghi thông tin vào Firestore.' },
+  { title: 'Tải lên an toàn', text: 'Ảnh đã tối ưu được tải lên kho lưu trữ đám mây với quyền truy cập riêng cho tài khoản của bạn.' },
+  { title: 'Lưu vào thư viện', text: 'Hệ thống xác minh ảnh rồi lưu vào thư viện để bạn xem lại bất cứ lúc nào.' },
 ];
 
 const FEATURES = [
@@ -21,7 +21,7 @@ const FEATURES = [
   {
     icon: 'shield',
     title: 'Ảnh của riêng bạn',
-    text: 'Đăng nhập bằng Google qua Firebase Authentication; Backend chỉ trả về ảnh thuộc tài khoản đang đăng nhập.',
+    text: 'Đăng nhập bằng Google; chỉ bạn mới xem và quản lý được ảnh của mình.',
   },
   {
     icon: 'gallery',
@@ -65,8 +65,8 @@ export function LandingPage() {
               Tối ưu và quản lý ảnh <span>ngay trên trình duyệt</span>
             </h1>
             <p className="hero__text">
-              Nén ảnh thành 3 phiên bản WebP trước khi tải lên, lưu trữ trên Cloudinary bằng upload có chữ ký và xem lại
-              trong thư viện ảnh riêng của bạn.
+              Nén ảnh thành 3 phiên bản WebP trước khi tải lên, lưu trữ an toàn trên đám mây và xem lại trong thư viện
+              ảnh riêng của bạn.
             </p>
             <div className="hero__actions">
               <Link to={primaryTo} className="btn btn--primary btn--lg">
@@ -88,7 +88,7 @@ export function LandingPage() {
             Quy trình xử lý một ảnh
           </h2>
           <p className="landing-section__text">
-            Xử lý ảnh diễn ra ở trình duyệt; Backend chỉ cấp quyền tải lên và xác minh kết quả.
+            Ảnh được tối ưu ngay trên máy của bạn trước khi tải lên, giúp tiết kiệm dung lượng và thời gian.
           </p>
           <ol className="steps">
             {STEPS.map((step, index) => (
@@ -136,7 +136,6 @@ export function LandingPage() {
       <footer className="landing__footer">
         <div className="landing__inner">
           <span>Image Processing — đồ án Điện toán đám mây</span>
-          <span>React · Firebase Authentication · FastAPI · Cloudinary · Firestore</span>
         </div>
       </footer>
     </div>

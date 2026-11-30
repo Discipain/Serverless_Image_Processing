@@ -304,7 +304,6 @@ code {
 
 /* ===== Badge ===== */
 .mock-badge,
-.real-badge,
 .status-badge,
 .chip {
   display: inline-flex;
@@ -324,12 +323,6 @@ code {
   background: var(--color-mock-bg);
   color: var(--color-mock);
   border: 1px solid #e9d5ff;
-}
-
-.real-badge {
-  background: var(--color-success-bg);
-  color: var(--color-success-text);
-  border: 1px solid #bbf7d0;
 }
 
 .status-badge {

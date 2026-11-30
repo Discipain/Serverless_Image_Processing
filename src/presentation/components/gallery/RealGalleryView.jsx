@@ -1,11 +1,9 @@
 import { Link } from 'react-router';
 import { ROUTES } from '../../constants/routes';
-import { PAGE_SIZE } from '../../../domain/constants/imageRules';
 import { GallerySkeleton } from '../common/GallerySkeleton';
 import { Icon } from '../common/Icon';
 import { EmptyState } from '../common/EmptyState';
 import { ErrorState } from '../common/ErrorState';
-import { RealBadge } from '../common/RealBadge';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { GalleryGrid } from './GalleryGrid';
 
@@ -70,13 +68,10 @@ export function RealGalleryView({ list, onReload, onLoadMore, deletion = null })
     <section aria-labelledby="gallery-title">
       <header className="page-header page-header--row">
         <div>
-          <h1 id="gallery-title">
-            Thư viện ảnh <RealBadge />
-          </h1>
+          <h1 id="gallery-title">Thư viện ảnh</h1>
           <p className="page-header__text">
-            {initialLoading || status === 'error'
-              ? 'Ảnh của bạn, mới nhất trước.'
-              : `${items.length} ảnh đã tải${hasMore ? ' · còn nữa' : ''} · mỗi lần tải tối đa ${PAGE_SIZE} ảnh.`}
+            Quản lý và xem lại những hình ảnh đã được tối ưu.
+            {!initialLoading && status !== 'error' && ` ${items.length} ảnh đã tải${hasMore ? ' · còn nữa' : ''}.`}
           </p>
         </div>
         <div className="page-header__actions">
