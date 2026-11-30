@@ -19,12 +19,48 @@ export function ConfirmDialog({
   const titleId = useId();
   const messageId = useId();
   const cancelRef = useRef(null);
+  const dialogRef = useRef(null);
+
+  // Ghi nhớ phần tử đang focus khi mở, trả focus lại khi đóng (nếu phần tử đó còn trong trang).
+  useEffect(() => {
+    if (!open) return undefined;
+    const previous = document.activeElement;
+    return () => {
+      if (previous && typeof previous.focus === 'function' && document.contains(previous)) previous.focus();
+    };
+  }, [open]);
+
+  // Đang xử lý: cả hai nút bị vô hiệu => giữ focus trên hộp thoại thay vì rơi về <body>.
+  useEffect(() => {
+    if (open && busy) dialogRef.current?.focus();
+  }, [open, busy]);
 
   useEffect(() => {
     if (!open) return undefined;
-    cancelRef.current?.focus();
+    if (!busy) cancelRef.current?.focus();
     const onKey = (event) => {
       if (event.key === 'Escape' && !busy) onCancel?.();
+      // Giữ focus trong hộp thoại (focus trap) khi nhấn Tab / Shift+Tab.
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusable = [...dialogRef.current.querySelectorAll('button:not([disabled])')];
+        if (focusable.length === 0) {
+          event.preventDefault();
+          dialogRef.current.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        } else if (!dialogRef.current.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -40,6 +76,8 @@ export function ConfirmDialog({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         className="confirm-dialog"
         role="alertdialog"
         aria-modal="true"

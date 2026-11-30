@@ -17,6 +17,15 @@ export function safePreviewUrl(value) {
   return typeof value === 'string' && value.startsWith('https://') ? value : null;
 }
 
+/**
+ * Object URL CỤC BỘ (blob:) của ảnh MOCK tải lên trong phiên — chỉ đọc từ trường `localUrls` do kho MOCK tạo từ blob đã nén.
+ * Không phải dữ liệu từ Backend/cloud; dữ liệu REAL không bao giờ có trường này.
+ */
+export function localPreviewUrl(image, variant = 'thumbnail') {
+  const value = image?.localUrls?.[variant];
+  return typeof value === 'string' && value.startsWith('blob:') ? value : null;
+}
+
 /** Có nên hiện <img> không: có URL và URL đó chưa từng báo lỗi tải. (Đổi URL thì thử lại.) */
 export function shouldShowPreview(previewUrl, failedUrl) {
   return previewUrl !== null && previewUrl !== failedUrl;
@@ -31,7 +40,7 @@ export function shouldShowPreview(previewUrl, failedUrl) {
  */
 export function toCardModel(image) {
   if (image && typeof image.originalPath === 'string') {
-    // Model MOCK cũ: giữ nguyên hành vi hiển thị.
+    // Model MOCK cũ: giữ nguyên hành vi hiển thị. Ảnh MOCK tải lên trong phiên có thêm ảnh xem trước cục bộ (blob:).
     const done = image.status === IMAGE_STATUS.DONE;
     return {
       imageId: image.imageId,
@@ -39,7 +48,7 @@ export function toCardModel(image) {
       status: image.status,
       isMock: true,
       provider: null,
-      previewUrl: null,
+      previewUrl: localPreviewUrl(image, 'thumbnail'),
       originalSize: image.originalSize,
       showOriginalSize: true,
       savedText: done ? formatSavedPercent(image.originalSize, image.processedSize) : null,

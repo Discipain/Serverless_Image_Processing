@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import { ROUTES } from '../../constants/routes';
 import { PAGE_SIZE } from '../../../domain/constants/imageRules';
-import { LoadingState } from '../common/LoadingState';
+import { GallerySkeleton } from '../common/GallerySkeleton';
+import { Icon } from '../common/Icon';
 import { EmptyState } from '../common/EmptyState';
 import { ErrorState } from '../common/ErrorState';
 import { RealBadge } from '../common/RealBadge';
@@ -23,7 +24,7 @@ export function RealGalleryView({ list, onReload, onLoadMore, deletion = null })
 
   let content;
   if (initialLoading) {
-    content = <LoadingState message="Đang tải danh sách ảnh…" />;
+    content = <GallerySkeleton message="Đang tải danh sách ảnh…" />;
   } else if (status === 'error') {
     content = <ErrorState title="Không tải được thư viện" error={error} onRetry={onReload} />;
   } else if (items.length === 0 && !hasMore) {
@@ -54,7 +55,7 @@ export function RealGalleryView({ list, onReload, onLoadMore, deletion = null })
             </p>
           )}
           {hasMore ? (
-            <button type="button" className="btn btn--ghost" onClick={onLoadMore} disabled={loadingMore}>
+            <button type="button" className="btn btn--ghost" onClick={onLoadMore} disabled={loadingMore} aria-busy={loadingMore ? 'true' : undefined}>
               {loadingMore ? 'Đang tải thêm…' : loadMoreError ? 'Thử tải thêm lại' : 'Tải thêm'}
             </button>
           ) : (
@@ -78,12 +79,18 @@ export function RealGalleryView({ list, onReload, onLoadMore, deletion = null })
               : `${items.length} ảnh đã tải${hasMore ? ' · còn nữa' : ''} · mỗi lần tải tối đa ${PAGE_SIZE} ảnh.`}
           </p>
         </div>
-        <button type="button" className="btn btn--ghost" onClick={onReload} disabled={initialLoading}>
-          Làm mới
-        </button>
+        <div className="page-header__actions">
+          <button type="button" className="btn btn--ghost" onClick={onReload} disabled={initialLoading}>
+            Làm mới
+          </button>
+          <Link to={ROUTES.upload} className="btn btn--primary">
+            <Icon name="plus" size={18} />
+            Tải ảnh lên
+          </Link>
+        </div>
       </header>
       {canDelete && deletion.notice && (
-        <p className={`notice notice--${deletion.notice.kind}`} role="status">
+        <p className={`notice notice--${deletion.notice.kind} toast`} role="status">
           {deletion.notice.message}{' '}
           <button type="button" className="notice__dismiss" onClick={deletion.dismissNotice} aria-label="Ẩn thông báo">
             ×
@@ -97,7 +104,7 @@ export function RealGalleryView({ list, onReload, onLoadMore, deletion = null })
           title="Xóa ảnh này?"
           message={
             confirm
-              ? `Ảnh “${confirm.name}” và cả 3 phiên bản đã nén trên Cloudinary sẽ bị xóa vĩnh viễn. Không thể hoàn tác.`
+              ? `Ảnh “${confirm.name}” và các phiên bản đã lưu của nó sẽ bị xóa vĩnh viễn. Không thể hoàn tác.`
               : ''
           }
           confirmLabel="Xóa ảnh"
