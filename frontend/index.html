@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Image Backend Core — Firebase & Google Drive Test Workbench</title>
+  <title>Cloud Image Studio — Quản lý & Xử lý Ảnh</title>
   <style>
     :root {
       --bg: #0b1020;
@@ -14,11 +14,12 @@
       --muted: #93a4c7;
       --accent: #4f8cff;
       --accent-hover: #3875eb;
-      --success: #22c55e;
-      --warning: #f59e0b;
-      --danger: #ef4444;
-      --code-bg: #080d1a;
-      --radius: 10px;
+      --success: #16a34a;
+      --success-hover: #15803d;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --surface-dark: #090e1c;
+      --radius: 12px;
     }
 
     * {
@@ -34,14 +35,15 @@
     }
 
     header {
-      background: var(--panel);
+      background: rgba(18, 26, 48, 0.92);
+      backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
       padding: 14px 24px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
       position: sticky;
       top: 0;
       z-index: 20;
@@ -52,26 +54,29 @@
       align-items: center;
       gap: 10px;
       font-weight: 700;
-      font-size: 1.05rem;
+      font-size: 1.08rem;
     }
 
-    .badge {
-      font-size: 0.75rem;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(79, 140, 255, 0.16);
-      color: #8ab4ff;
-      border: 1px solid rgba(79, 140, 255, 0.35);
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), #22c55e);
+      display: grid;
+      place-items: center;
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: #fff;
     }
 
-    .top-controls {
+    .header-right {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
     }
 
-    .health-pill {
+    .status-pill {
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -79,64 +84,150 @@
       border-radius: 999px;
       background: var(--panel-2);
       border: 1px solid var(--border);
-      font-size: 0.85rem;
+      font-size: 0.82rem;
+      color: var(--muted);
     }
 
     .dot {
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: var(--muted);
     }
 
-    .dot.ok { background: var(--success); box-shadow: 0 0 8px var(--success); }
-    .dot.err { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+    .dot.ok {
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
+    .dot.err {
+      background: #ef4444;
+      box-shadow: 0 0 8px #ef4444;
+    }
+
+    .user-chip {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 0.84rem;
+    }
+
+    .user-chip.active {
+      display: inline-flex;
+    }
+
+    .auth-badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--muted);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+    }
+
+    .auth-badge.signed-in {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    .user-profile-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--surface-dark);
+      border: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      font-size: 0.82rem;
+    }
+
+    .user-profile-item span {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .user-profile-item strong {
+      color: var(--text);
+      word-break: break-all;
+    }
 
     .container {
-      max-width: 1400px;
+      max-width: 1220px;
       margin: 0 auto;
-      padding: 20px;
-      display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
+      padding: 24px 20px 48px;
+      display: flex;
+      flex-direction: column;
       gap: 20px;
     }
 
-    @media (max-width: 1050px) {
-      .container {
-        grid-template-columns: 1fr;
-      }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
     }
 
-    .stack {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
+    .editor-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 20px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .grid-2,
+      .editor-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 16px;
+      padding: 20px;
     }
 
-    .card h2 {
-      margin: 0 0 12px 0;
-      font-size: 1rem;
+    .card-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 12px;
+      margin-bottom: 14px;
     }
 
-    .grid-2 {
+    .card h2 {
+      margin: 0;
+      font-size: 1.02rem;
+    }
+
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 0.92rem;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin: 4px 0 0;
+    }
+
+    .field-row {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 12px;
     }
 
-    @media (max-width: 640px) {
-      .grid-2 {
+    @media (max-width: 600px) {
+      .field-row {
         grid-template-columns: 1fr;
       }
     }
@@ -145,47 +236,59 @@
       display: block;
       font-size: 0.8rem;
       color: var(--muted);
-      margin-bottom: 4px;
+      margin-bottom: 5px;
     }
 
-    input, textarea, select {
+    input[type="text"],
+    input[type="number"],
+    input[type="file"] {
       width: 100%;
-      background: var(--code-bg);
+      background: var(--surface-dark);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
+      border-radius: 9px;
+      padding: 9px 12px;
       font-size: 0.88rem;
       font-family: inherit;
     }
 
-    textarea {
-      min-height: 76px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.8rem;
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
     }
 
     .btn-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 10px;
+      gap: 10px;
+      margin-top: 14px;
     }
 
     button {
       background: var(--accent);
       color: #fff;
       border: none;
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 0.85rem;
+      border-radius: 9px;
+      padding: 9px 15px;
+      font-size: 0.86rem;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s ease;
+      transition: background 0.15s ease, opacity 0.15s ease;
     }
 
-    button:hover {
+    button:hover:not(:disabled) {
       background: var(--accent-hover);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
 
     button.secondary {
@@ -194,85 +297,162 @@
       border: 1px solid var(--border);
     }
 
-    button.secondary:hover {
-      background: #213056;
+    button.secondary:hover:not(:disabled) {
+      background: #22325a;
     }
 
     button.success {
-      background: #15803d;
+      background: var(--success);
     }
 
-    button.success:hover {
-      background: #166534;
-    }
-
-    button.warn {
-      background: #b45309;
-    }
-
-    button.warn:hover {
-      background: #92400e;
+    button.success:hover:not(:disabled) {
+      background: var(--success-hover);
     }
 
     button.danger {
-      background: #b91c1c;
+      background: var(--danger);
     }
 
-    button.danger:hover {
-      background: #991b1b;
+    button.danger:hover:not(:disabled) {
+      background: var(--danger-hover);
     }
 
-    .session-box {
-      margin-top: 12px;
-      padding: 10px 12px;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
+    .toast {
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      border: 1px solid transparent;
+      display: none;
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    .toast.info {
+      background: rgba(79, 140, 255, 0.14);
+      border-color: rgba(79, 140, 255, 0.35);
+      color: #bfdbfe;
+    }
+
+    .toast.success {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.35);
+      color: #bbf7d0;
+    }
+
+    .toast.error {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+
+    .canvas-stage {
+      min-height: 360px;
+      background: var(--surface-dark);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      overflow: hidden;
+    }
+
+    .canvas-stage img {
+      max-height: 360px;
+      max-width: 100%;
+      object-fit: contain;
       border-radius: 8px;
-      font-size: 0.82rem;
+      transition: transform 0.15s ease;
     }
 
-    .session-meta {
+    .editor-panel {
+      background: var(--surface-dark);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
       display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 6px;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .preset-btn {
+      padding: 7px 10px;
+      font-size: 0.78rem;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .preset-btn:hover:not(:disabled) {
+      background: #22325a;
+    }
+
+    .slider-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
       color: var(--muted);
     }
 
-    .session-meta strong {
+    .slider-head span:last-child {
       color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
-    .banner-warn {
-      margin-top: 8px;
-      padding: 8px 10px;
-      border-radius: 8px;
-      background: rgba(245, 158, 11, 0.14);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      color: #fcd34d;
-      font-size: 0.78rem;
-      display: none;
+    .transform-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .transform-btn {
+      padding: 8px 6px;
+      font-size: 0.76rem;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .transform-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
     }
 
     .gallery-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-      gap: 12px;
-      margin-top: 12px;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
     }
 
     .img-card {
       background: var(--panel-2);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 10px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
       cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.15s ease;
     }
 
     .img-card:hover {
       border-color: var(--accent);
+      transform: translateY(-1px);
     }
 
     .img-card.selected {
@@ -282,18 +462,28 @@
 
     .img-thumb {
       width: 100%;
-      height: 130px;
+      height: 145px;
       object-fit: cover;
-      background: var(--code-bg);
+      background: var(--surface-dark);
       display: block;
     }
 
-    .img-body {
-      padding: 8px 10px;
+    .img-placeholder {
+      width: 100%;
+      height: 145px;
+      background: var(--surface-dark);
+      display: grid;
+      place-items: center;
+      color: var(--muted);
       font-size: 0.78rem;
+    }
+
+    .img-body {
+      padding: 10px 12px;
+      font-size: 0.8rem;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 6px;
     }
 
     .img-title {
@@ -303,10 +493,17 @@
       text-overflow: ellipsis;
     }
 
-    .provider-tag {
-      display: inline-block;
-      width: fit-content;
-      padding: 1px 7px;
+    .img-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .tag {
+      padding: 2px 8px;
       border-radius: 999px;
       font-size: 0.7rem;
       font-weight: 600;
@@ -314,311 +511,298 @@
       color: #93c5fd;
     }
 
-    .provider-tag.drive {
+    .tag.drive {
       background: rgba(245, 158, 11, 0.16);
       color: #fcd34d;
     }
 
-    .inspector {
-      position: sticky;
-      top: 72px;
-    }
-
-    .status-bar {
+    .card-actions {
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px;
-      font-size: 0.82rem;
+      gap: 6px;
+      margin-top: 2px;
     }
 
-    .status-code {
-      padding: 3px 9px;
-      border-radius: 6px;
-      font-weight: 700;
-      font-family: ui-monospace, monospace;
-      background: var(--panel-2);
+    .card-actions button {
+      padding: 5px 9px;
+      font-size: 0.74rem;
+      border-radius: 7px;
     }
 
-    .s-2xx { background: rgba(34, 197, 94, 0.2); color: #86efac; }
-    .s-4xx { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
-    .s-5xx { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      background: var(--surface-dark);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      margin-top: 12px;
+    }
 
-    pre {
-      background: var(--code-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
+    .preview-box {
+      margin-top: 14px;
       padding: 12px;
-      margin: 0;
-      overflow: auto;
-      max-height: 360px;
-      font-size: 0.78rem;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--surface-dark);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: none;
+    }
+
+    .preview-box.show {
+      display: block;
+    }
+
+    .preview-box img {
+      max-height: 240px;
+      max-width: 100%;
+      border-radius: 8px;
+      display: block;
+    }
+
+    .details-box {
+      margin-top: 12px;
+      background: var(--surface-dark);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.8rem;
+      color: var(--muted);
       white-space: pre-wrap;
       word-break: break-word;
+      display: none;
     }
 
-    .history-list {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      max-height: 220px;
-      overflow: auto;
-      margin-top: 8px;
-    }
-
-    .history-item {
-      background: var(--code-bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-size: 0.76rem;
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      cursor: pointer;
-    }
-
-    .history-item:hover {
-      border-color: var(--accent);
-    }
-
-    .hint {
-      font-size: 0.76rem;
-      color: var(--muted);
-      margin-top: 4px;
+    .details-box.show {
+      display: block;
     }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <span>Image Backend Core</span>
-      <span class="badge">Firebase + Google Drive + Cloudinary</span>
+      <div class="brand-mark">CI</div>
+      <span>Cloud Image Studio</span>
     </div>
-    <div class="top-controls">
-      <div style="min-width: 240px;">
-        <input id="baseUrl" type="text" value="http://localhost:8000" placeholder="http://localhost:8000" />
+
+    <div class="header-right">
+      <span id="authStateBadge" class="auth-badge">Chưa đăng nhập</span>
+
+      <div id="userChip" class="user-chip">
+        <span id="sessionLabel">Chưa đăng nhập</span>
+        <button class="secondary" style="padding: 5px 10px; font-size: 0.78rem;" onclick="signOutFirebase()">
+          Đăng xuất
+        </button>
       </div>
-      <button class="secondary" onclick="checkHealth()">Ping /health</button>
-      <div class="health-pill">
+
+      <div class="status-pill">
         <span id="healthDot" class="dot"></span>
-        <span id="healthText">Chưa kiểm tra</span>
+        <span id="healthText">Đang kiểm tra máy chủ...</span>
       </div>
     </div>
   </header>
 
   <main class="container">
-    <div class="stack">
-      <!-- 1. Firebase Auth via Google -->
-      <section class="card">
-        <h2>
-          <span>1. Đăng nhập Firebase qua Google (Lấy Bearer ID Token)</span>
-          <button class="secondary" onclick="refreshFirebaseIdToken()">Refresh ID Token</button>
-        </h2>
+    <div id="toast" class="toast info" role="status"></div>
 
-        <div class="grid-2">
-          <div>
-            <label>Firebase Web API Key (Client SDK)</label>
-            <input id="fbApiKey" type="text" value="AIzaSyCWB2NlpKXpF-tcTxY8M3IvyXXaTpp3AMc" placeholder="AIza..." />
-          </div>
-          <div>
-            <label>Firebase Project ID</label>
-            <input id="fbProjectId" type="text" value="image-processing-project-ea23d" />
-          </div>
-        </div>
-        <div class="grid-2" style="margin-top: 8px;">
-          <div>
-            <label>Firebase Auth Domain</label>
-            <input id="fbAuthDomain" type="text" value="image-processing-project-ea23d.firebaseapp.com" placeholder="image-processing-project-ea23d.firebaseapp.com" />
-          </div>
-          <div>
-            <label>Firebase Custom Token (từ /oauth/callback)</label>
-            <input id="fbCustomToken" type="text" placeholder="Tự động điền khi redirect về từ /oauth/callback" />
-          </div>
-        </div>
-
-        <div class="btn-row">
-          <button class="success" onclick="signInGoogleFirebasePopup()">Đăng nhập Google (Firebase Popup)</button>
-          <button onclick="signInWithCustomTokenManual()">Đổi Custom Token → ID Token</button>
-          <button class="secondary" onclick="startGoogleOAuthRedirect()">Google OAuth (/oauth/google/redirect)</button>
-          <button class="secondary" onclick="fetchGoogleOAuthLoginUrl()">GET /oauth/google/login</button>
-          <button class="warn" onclick="signOutFirebase()">Đăng xuất</button>
-        </div>
-
-        <div id="customTokenWarn" class="banner-warn"></div>
-
-        <div style="margin-top: 10px;">
-          <label>Firebase ID Token hiện tại (gửi dạng <code>Authorization: Bearer &lt;idToken&gt;</code>)</label>
-          <textarea id="bearerToken" placeholder="eyJhbGciOiJSUzI1NiIs..."></textarea>
-          <div class="btn-row">
-            <button class="secondary" onclick="copyBearerToken()">Copy Bearer Token</button>
-            <button class="secondary" onclick="saveConfigAndToken()">Lưu vào localStorage</button>
-          </div>
-        </div>
-
-        <div class="session-box">
-          <div class="session-meta">
-            <span>UID: <strong id="sessionUid">-</strong></span>
-            <span>Email: <strong id="sessionEmail">-</strong></span>
-            <span>Name: <strong id="sessionName">-</strong></span>
-          </div>
-          <div class="hint" id="authHint">
-            Cấu hình Firebase Web SDK đã điền sẵn cho project <code>image-processing-project-ea23d</code>. Dùng Firebase Popup hoặc Google OAuth redirect để lấy ID Token.
-          </div>
-        </div>
-      </section>
-
-      <!-- 2. Google Drive Folder -->
-      <section class="card">
-        <h2>2. Google Drive Folder (<code>POST /images/drive/folders</code>)</h2>
-        <div class="grid-2">
-          <div>
-            <label>Folder Name</label>
-            <input id="folderName" type="text" value="Hi" />
-          </div>
-          <div>
-            <label>Parent Folder ID (optional)</label>
-            <input id="parentId" type="text" placeholder="Để trống nếu tạo ở root" />
-          </div>
-        </div>
-        <div class="btn-row">
-          <button onclick="createDriveFolder()">Tạo Folder & Pipeline</button>
-        </div>
-      </section>
-
-      <!-- 3. Cloudinary Upload Flow -->
-      <section class="card">
-        <h2>3. Cloudinary Upload Flow</h2>
+    <!-- Tài khoản & Kết nối -->
+    <section class="card">
+      <div class="card-header">
         <div>
-          <label>Chọn file ảnh thật (tự điền metadata cho /upload-url)</label>
-          <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" onchange="onFileSelected(event)" />
+          <h2>Tài khoản &amp; Kết nối</h2>
+          <p id="authStatusDesc" class="subtitle">Bạn chưa đăng nhập. Hãy đăng nhập bằng Google để đồng bộ ảnh và lưu trữ trên đám mây.</p>
         </div>
-        <div class="grid-2" style="margin-top: 8px;">
-          <div>
-            <label>Filename</label>
-            <input id="upFilename" type="text" value="sample.jpg" />
-          </div>
-          <div>
-            <label>Content Type</label>
-            <input id="upContentType" type="text" value="image/jpeg" />
-          </div>
-        </div>
-        <div class="grid-2" style="margin-top: 8px;">
-          <div>
-            <label>Size Bytes</label>
-            <input id="upSizeBytes" type="number" value="102400" />
-          </div>
-          <div>
-            <label>Image ID (cho /cloudinary/confirm)</label>
-            <input id="confirmImageId" type="text" placeholder="Tự điền sau khi gọi /upload-url hoặc nhập tay" />
-          </div>
-        </div>
-        <div class="btn-row">
-          <button onclick="requestUploadUrl()">POST /images/upload-url</button>
-          <button class="secondary" onclick="fillMockConfirmPayload()">Điền mẫu Confirm</button>
-          <button class="success" onclick="confirmCloudinaryUpload()">POST /images/cloudinary/confirm</button>
-        </div>
-        <div style="margin-top: 8px;">
-          <label>Cloudinary Confirm JSON Payload</label>
-          <textarea id="confirmPayload">{
-  "imageId": "img_demo_001",
-  "thumbnail": "https://res.cloudinary.com/demo/image/upload/w_200/sample.jpg",
-  "medium": "https://res.cloudinary.com/demo/image/upload/w_800/sample.jpg",
-  "webp": "https://res.cloudinary.com/demo/image/upload/f_webp/sample.webp",
-  "processingMs": 120,
-  "filename": "sample.jpg",
-  "contentType": "image/jpeg",
-  "sizeBytes": 102400
-}</textarea>
-        </div>
-      </section>
+        <span id="cardAuthBadge" class="auth-badge">Trạng thái: Khách</span>
+      </div>
 
-      <!-- 4. Sync, List, Status, Delete & Drive Preview -->
-      <section class="card">
-        <h2>4. Gallery, Sync, Delete & Drive Preview</h2>
-        <div class="grid-2">
-          <div>
-            <label>Root Folder ID (optional, cho /sync & /images)</label>
-            <input id="queryFolderId" type="text" placeholder="Drive folder ID" />
-          </div>
-          <div>
-            <label>Image ID (cho GET /images/{image_id} &amp; DELETE /images/{image_id})</label>
-            <input id="statusImageId" type="text" placeholder="Nhập imageId (Cloudinary hoặc Google Drive)" />
-          </div>
+      <div class="btn-row" style="margin-top: 0;">
+        <button id="loginGoogleBtn" class="success" onclick="signInGoogleFirebasePopup()">Đăng nhập với Google</button>
+        <button class="secondary" onclick="startGoogleOAuthRedirect()">Kết nối Google Drive</button>
+        <button class="secondary" onclick="refreshFirebaseIdToken()">Làm mới phiên</button>
+      </div>
+
+      <div id="userProfileBox" class="user-profile-box">
+        <div class="user-profile-item">
+          <span>Trạng thái phiên</span>
+          <strong id="profileAuthStatus">Chưa đăng nhập</strong>
         </div>
-        <div class="grid-2" style="margin-top: 8px;">
-          <div>
-            <label>Drive File ID (cho GET /images/preview/{drive_file_id})</label>
-            <input id="previewDriveFileId" type="text" placeholder="Nhập drive_file_id" />
-          </div>
-          <div>
-            <label>Provider ảnh đang chọn (cloudinary / google_drive / drive)</label>
-            <input id="selectedImageProvider" type="text" readonly placeholder="Tự điền khi click card" />
-          </div>
+        <div class="user-profile-item">
+          <span>Họ tên</span>
+          <strong id="profileName">-</strong>
         </div>
-        <div class="grid-2" style="margin-top: 8px;">
-          <div>
-            <label>UID Preview (mặc định lấy từ phiên hiện tại)</label>
-            <input id="previewUid" type="text" placeholder="uid" />
-          </div>
-          <div>
-            <label>Chế độ xác nhận khi bấm Xóa</label>
-            <select id="confirmBeforeDelete">
-              <option value="true" selected>Hỏi xác nhận trước khi DELETE</option>
-              <option value="false">Gửi DELETE ngay (tiện test nhanh 204 / 400 / 403 / 404)</option>
-            </select>
+        <div class="user-profile-item">
+          <span>Email</span>
+          <strong id="profileEmail">-</strong>
+        </div>
+        <div class="user-profile-item">
+          <span>UID</span>
+          <strong id="profileUid">-</strong>
+        </div>
+        <div class="user-profile-item">
+          <span>Phương thức</span>
+          <strong id="profileProvider">-</strong>
+        </div>
+        <div class="user-profile-item">
+          <span>Đăng nhập lúc</span>
+          <strong id="profileLastLogin">-</strong>
+        </div>
+      </div>
+
+      <div id="customTokenBox" style="display: none; margin-top: 14px;">
+        <label for="fbCustomToken">Mã xác thực chuyển tiếp từ trình duyệt</label>
+        <div class="btn-row" style="margin-top: 6px;">
+          <input id="fbCustomToken" type="text" placeholder="Dán mã xác thực nếu cần" style="flex: 1; min-width: 220px;" />
+          <button onclick="signInWithCustomTokenManual()">Xác nhận phiên</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Trình chỉnh sửa & lưu ảnh lên Cloudinary -->
+    <section id="editorSection" class="card">
+      <div class="card-header">
+        <div>
+          <h2>Chỉnh sửa ảnh &amp; Lưu Cloudinary</h2>
+          <p class="subtitle">Chọn ảnh từ máy hoặc chọn ảnh đã lưu trong thư viện để chỉnh sửa, tải về máy hoặc lưu lên Cloudinary.</p>
+        </div>
+        <div id="editorStatusText" style="font-size: 0.8rem; color: var(--muted);">Chưa chọn ảnh</div>
+      </div>
+
+      <div class="btn-row" style="margin-top: 0;">
+        <button onclick="document.getElementById('fileInput').click()">Chọn ảnh từ máy</button>
+        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" style="display: none;" onchange="onFileSelected(event)" />
+        <button class="secondary" onclick="resetEdits()">Đặt lại bộ lọc</button>
+        <button id="downloadEditedBtn" class="secondary" onclick="downloadEditedImage()">Tải ảnh đã sửa</button>
+        <button id="saveEditedCloudBtn" class="success" onclick="saveEditedToCloudinary()">Lưu lên Cloudinary</button>
+      </div>
+
+      <div class="editor-grid">
+        <div class="canvas-stage">
+          <img id="editorPreviewImg" alt="Ảnh xem trước chỉnh sửa" style="display: none;" />
+          <div id="editorEmptyMsg" style="color: var(--muted); font-size: 0.88rem; text-align: center;">
+            Chưa có ảnh để chỉnh sửa.<br />Nhấn <strong>Chọn ảnh từ máy</strong> hoặc bấm <strong>Sửa</strong> trên ảnh trong thư viện.
           </div>
         </div>
 
-        <div class="btn-row">
-          <button onclick="syncImages()">POST /images/sync</button>
-          <button class="secondary" onclick="listImages()">GET /images</button>
-          <button class="secondary" onclick="getImageStatus()">GET /images/{id}</button>
-          <button class="danger" onclick="deleteSelectedImage()">DELETE /images/{id}</button>
-          <button class="warn" onclick="testDeleteGoogleDriveImage()">Test Xóa Google Drive</button>
-          <button class="secondary" onclick="previewDriveImage()">Preview Drive Image</button>
-        </div>
-        <div class="hint">
-          Xóa ảnh <strong>Cloudinary</strong> hoặc <strong>Google Drive</strong> qua <code>DELETE /images/{id}</code> trả <code>204 No Content</code> khi thành công, hoặc <code>400 {"detail": "Unsupported provider"}</code> nếu backend chưa bật xóa cho provider đó.
-        </div>
-
-        <div id="drivePreviewContainer" style="margin-top: 12px; display: none;">
-          <label>Drive Preview Stream Result</label>
-          <img id="drivePreviewImg" class="img-thumb" style="height: 200px; width: auto; max-width: 100%; border-radius: 8px; border: 1px solid var(--border);" alt="Drive preview" />
-        </div>
-
-        <div id="galleryGrid" class="gallery-grid"></div>
-      </section>
-    </div>
-
-    <!-- Right Column: Inspector & Request Log -->
-    <aside class="stack inspector">
-      <section class="card">
-        <h2>
-          <span>Response Inspector</span>
-          <button class="secondary" onclick="copyResponse()">Copy JSON</button>
-        </h2>
-        <div class="status-bar">
+        <div class="editor-panel">
           <div>
-            <span id="resStatus" class="status-code">-</span>
-            <span id="resEndpoint" style="color: var(--muted); margin-left: 6px;">Chưa có request</span>
+            <h3>Bộ lọc nhanh</h3>
+            <div class="preset-grid">
+              <button type="button" class="preset-btn" onclick="applyPreset('original')">Gốc</button>
+              <button type="button" class="preset-btn" onclick="applyPreset('cinema')">Điện ảnh</button>
+              <button type="button" class="preset-btn" onclick="applyPreset('vivid')">Rực rỡ</button>
+              <button type="button" class="preset-btn" onclick="applyPreset('bw')">Trắng đen</button>
+              <button type="button" class="preset-btn" onclick="applyPreset('sepia')">Hoài cổ</button>
+            </div>
           </div>
-          <span id="resLatency" style="color: var(--muted);">0 ms</span>
-        </div>
-        <pre id="resBody">{ "message": "Gửi request để xem phản hồi từ server." }</pre>
-      </section>
 
-      <section class="card">
-        <h2>
-          <span>Request History</span>
-          <button class="secondary" onclick="clearHistory()">Xóa log</button>
-        </h2>
-        <div id="historyList" class="history-list"></div>
-      </section>
-    </aside>
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="slider-item">
+              <div class="slider-head"><span>Độ sáng</span><span id="valBrightness">100%</span></div>
+              <input id="rngBrightness" type="range" min="30" max="200" value="100" oninput="onSliderChange('brightness', this.value)" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Tương phản</span><span id="valContrast">100%</span></div>
+              <input id="rngContrast" type="range" min="30" max="200" value="100" oninput="onSliderChange('contrast', this.value)" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Độ bão hòa</span><span id="valSaturate">100%</span></div>
+              <input id="rngSaturate" type="range" min="0" max="220" value="100" oninput="onSliderChange('saturate', this.value)" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Trắng đen</span><span id="valGrayscale">0%</span></div>
+              <input id="rngGrayscale" type="range" min="0" max="100" value="0" oninput="onSliderChange('grayscale', this.value)" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Tông ấm Sepia</span><span id="valSepia">0%</span></div>
+              <input id="rngSepia" type="range" min="0" max="100" value="0" oninput="onSliderChange('sepia', this.value)" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Làm mờ</span><span id="valBlur">0px</span></div>
+              <input id="rngBlur" type="range" min="0" max="12" value="0" oninput="onSliderChange('blur', this.value)" />
+            </div>
+          </div>
+
+          <div>
+            <h3>Xoay &amp; Lật ảnh</h3>
+            <div class="transform-grid">
+              <button type="button" class="transform-btn" onclick="rotateBy(-90)">-90°</button>
+              <button type="button" class="transform-btn" onclick="rotateBy(90)">+90°</button>
+              <button type="button" id="btnFlipH" class="transform-btn" onclick="toggleFlip('flipH')">Lật ngang</button>
+              <button type="button" id="btnFlipV" class="transform-btn" onclick="toggleFlip('flipV')">Lật dọc</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tạo thư mục Google Drive -->
+    <section class="card">
+      <h2>Tạo thư mục Google Drive</h2>
+      <p class="subtitle">Tạo thư mục lưu trữ mới trên Google Drive của bạn.</p>
+
+      <div class="field-row">
+        <div>
+          <label for="folderName">Tên thư mục</label>
+          <input id="folderName" type="text" value="Album của tôi" placeholder="Ví dụ: Ảnh du lịch" />
+        </div>
+        <div>
+          <label for="parentId">Thư mục cha (tùy chọn)</label>
+          <input id="parentId" type="text" placeholder="Để trống nếu tạo ở thư mục gốc" />
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button onclick="createDriveFolder()">Tạo thư mục</button>
+      </div>
+    </section>
+
+    <!-- Thư viện ảnh -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Thư viện ảnh</h2>
+          <p class="subtitle">Chọn ảnh đã lưu để chỉnh sửa, tải về, xem chi tiết hoặc xóa.</p>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div>
+          <label for="queryFolderId">Mã thư mục Drive (tùy chọn)</label>
+          <input id="queryFolderId" type="text" placeholder="Lọc theo thư mục nếu cần" />
+        </div>
+        <div>
+          <label for="statusImageId">Mã ảnh đang chọn</label>
+          <input id="statusImageId" type="text" placeholder="Nhấp vào một ảnh bên dưới hoặc nhập mã ảnh" />
+        </div>
+      </div>
+
+      <div class="field-row">
+        <div>
+          <label for="previewDriveFileId">Mã tệp Google Drive (xem trước)</label>
+          <input id="previewDriveFileId" type="text" placeholder="Tự điền khi chọn ảnh từ Google Drive" />
+        </div>
+        <div>
+          <label for="selectedImageProvider">Nguồn lưu trữ</label>
+          <input id="selectedImageProvider" type="text" readonly placeholder="Tự động nhận diện" />
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button onclick="syncImages()">Đồng bộ thư viện</button>
+        <button class="secondary" onclick="listImages()">Tải danh sách</button>
+        <button class="secondary" onclick="getImageStatus()">Xem chi tiết</button>
+        <button class="secondary" onclick="previewDriveImage()">Xem trước Drive</button>
+        <button class="danger" onclick="deleteSelectedImage()">Xóa ảnh</button>
+      </div>
+
+      <div id="drivePreviewContainer" class="preview-box">
+        <label>Xem trước ảnh từ Google Drive</label>
+        <img id="drivePreviewImg" alt="Xem trước ảnh Google Drive" />
+      </div>
+
+      <div id="detailsBox" class="details-box"></div>
+      <div id="galleryGrid" class="gallery-grid"></div>
+      <div id="emptyGallery" class="empty-state">Chưa có ảnh nào được hiển thị. Nhấn <strong>Tải danh sách</strong> hoặc <strong>Đồng bộ thư viện</strong>.</div>
+    </section>
   </main>
 
   <script type="module">
@@ -642,164 +826,550 @@
       measurementId: "G-9BNSJ8HHQC"
     };
 
+    const DEFAULT_EDITS = {
+      brightness: 100,
+      contrast: 100,
+      saturate: 100,
+      grayscale: 0,
+      sepia: 0,
+      blur: 0,
+      rotate: 0,
+      flipH: false,
+      flipV: false
+    };
+
+    const PRESETS = {
+      original: { ...DEFAULT_EDITS },
+      cinema: { ...DEFAULT_EDITS, contrast: 122, saturate: 88, brightness: 96, sepia: 12 },
+      vivid: { ...DEFAULT_EDITS, brightness: 106, contrast: 112, saturate: 138 },
+      bw: { ...DEFAULT_EDITS, grayscale: 100, contrast: 125 },
+      sepia: { ...DEFAULT_EDITS, sepia: 55, brightness: 104, contrast: 92 }
+    };
+
+    const USER_STORAGE_KEY = "cloud_image_user_profile";
+    const API_BASE_URL = (localStorage.getItem("backend_base_url") || "http://localhost:8000").replace(/\/+$/, "");
+
     let fbApp = null;
     let fbAuth = null;
-    const historyItems = [];
+    let toastTimer = null;
+    let editorSourceUrl = "";
+    let editorFileName = "edited-image.png";
+    let editorMimeType = "image/png";
+    let editorFileSize = 102400;
+    let edits = { ...DEFAULT_EDITS };
 
-    function getBaseUrl() {
-      return document.getElementById("baseUrl").value.trim().replace(/\/+$/, "");
+    function showToast(message, type = "info") {
+      const el = document.getElementById("toast");
+      el.textContent = message;
+      el.className = `toast show ${type}`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.className = "toast info";
+      }, 4500);
+    }
+
+    function showDetails(payload) {
+      const box = document.getElementById("detailsBox");
+      if (!payload) {
+        box.className = "details-box";
+        box.textContent = "";
+        return;
+      }
+      box.className = "details-box show";
+      box.textContent = typeof payload === "string" ? payload : JSON.stringify(payload, null, 2);
     }
 
     function getBearer() {
-      return document.getElementById("bearerToken").value.trim();
+      return (localStorage.getItem("fb_id_token") || "").trim();
     }
 
     function setBearerToken(token) {
-      document.getElementById("bearerToken").value = token || "";
-      localStorage.setItem("fb_id_token", token || "");
-    }
-
-    function showCustomTokenWarning(msg) {
-      const el = document.getElementById("customTokenWarn");
-      if (!msg) {
-        el.style.display = "none";
-        el.textContent = "";
+      const clean = (token || "").trim();
+      if (clean) {
+        localStorage.setItem("fb_id_token", clean);
       } else {
-        el.style.display = "block";
-        el.textContent = msg;
+        localStorage.removeItem("fb_id_token");
       }
     }
 
-    function updateSessionUI(userOrInfo) {
-      const uid = userOrInfo?.uid || localStorage.getItem("session_uid") || "-";
-      const email = userOrInfo?.email || localStorage.getItem("session_email") || "-";
-      const name = userOrInfo?.displayName || userOrInfo?.name || localStorage.getItem("session_name") || "-";
-
-      if (userOrInfo?.uid) localStorage.setItem("session_uid", userOrInfo.uid);
-      if (userOrInfo?.email) localStorage.setItem("session_email", userOrInfo.email);
-      if (userOrInfo?.displayName || userOrInfo?.name) {
-        localStorage.setItem("session_name", userOrInfo.displayName || userOrInfo.name);
+    function readStoredUser() {
+      try {
+        const raw = localStorage.getItem(USER_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch (_) {
+        return null;
       }
+    }
 
-      document.getElementById("sessionUid").textContent = uid;
-      document.getElementById("sessionEmail").textContent = email;
-      document.getElementById("sessionName").textContent = name;
-      if (uid !== "-" && !document.getElementById("previewUid").value) {
-        document.getElementById("previewUid").value = uid;
+    function saveUserRecord(userOrInfo, { provider = "", refreshToken = "" } = {}) {
+      const prev = readStoredUser() || {};
+      const uid = userOrInfo?.uid || prev.uid || "";
+      const email = userOrInfo?.email || prev.email || "";
+      const name = userOrInfo?.displayName || userOrInfo?.name || prev.name || (email ? email.split("@")[0] : "");
+      const photoURL = userOrInfo?.photoURL || prev.photoURL || "";
+      const resolvedProvider =
+        provider ||
+        userOrInfo?.providerData?.[0]?.providerId ||
+        prev.provider ||
+        "firebase";
+      const lastLoginAt = new Date().toLocaleString("vi-VN");
+
+      const record = {
+        uid,
+        email,
+        name,
+        photoURL,
+        provider: resolvedProvider,
+        lastLoginAt
+      };
+
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(record));
+      if (uid) localStorage.setItem("session_uid", uid);
+      if (email) localStorage.setItem("session_email", email);
+      if (name) localStorage.setItem("session_name", name);
+      if (refreshToken) localStorage.setItem("fb_refresh_token", refreshToken);
+
+      return record;
+    }
+
+    function clearUserRecord() {
+      localStorage.removeItem(USER_STORAGE_KEY);
+      localStorage.removeItem("session_uid");
+      localStorage.removeItem("session_email");
+      localStorage.removeItem("session_name");
+      localStorage.removeItem("fb_refresh_token");
+    }
+
+    function syncAuthStateUI() {
+      const stored = readStoredUser();
+      const hasSession = Boolean(getBearer() || stored?.uid || stored?.email || stored?.name);
+
+      const headerBadge = document.getElementById("authStateBadge");
+      const cardBadge = document.getElementById("cardAuthBadge");
+      const statusDesc = document.getElementById("authStatusDesc");
+      const chip = document.getElementById("userChip");
+      const label = document.getElementById("sessionLabel");
+      const loginBtn = document.getElementById("loginGoogleBtn");
+
+      if (hasSession) {
+        const displayTitle = stored?.name || stored?.email || stored?.uid || "Người dùng";
+        headerBadge.textContent = "Đã đăng nhập";
+        headerBadge.className = "auth-badge signed-in";
+
+        cardBadge.textContent = "Trạng thái: Đã xác thực";
+        cardBadge.className = "auth-badge signed-in";
+
+        statusDesc.textContent = `Đang hoạt động dưới tài khoản ${displayTitle}. Mọi yêu cầu đều kèm theo token xác thực.`;
+        loginBtn.textContent = "Đổi tài khoản Google";
+
+        chip.classList.add("active");
+        label.textContent = displayTitle;
+
+        document.getElementById("profileAuthStatus").textContent = "Đã đăng nhập";
+        document.getElementById("profileName").textContent = stored?.name || "-";
+        document.getElementById("profileEmail").textContent = stored?.email || "-";
+        document.getElementById("profileUid").textContent = stored?.uid || "-";
+        document.getElementById("profileProvider").textContent = stored?.provider || "-";
+        document.getElementById("profileLastLogin").textContent = stored?.lastLoginAt || "-";
+      } else {
+        headerBadge.textContent = "Chưa đăng nhập";
+        headerBadge.className = "auth-badge";
+
+        cardBadge.textContent = "Trạng thái: Khách";
+        cardBadge.className = "auth-badge";
+
+        statusDesc.textContent = "Bạn chưa đăng nhập. Hãy đăng nhập bằng Google để đồng bộ ảnh và lưu trữ trên đám mây.";
+        loginBtn.textContent = "Đăng nhập với Google";
+
+        chip.classList.remove("active");
+        label.textContent = "Chưa đăng nhập";
+
+        document.getElementById("profileAuthStatus").textContent = "Chưa đăng nhập";
+        document.getElementById("profileName").textContent = "-";
+        document.getElementById("profileEmail").textContent = "-";
+        document.getElementById("profileUid").textContent = "-";
+        document.getElementById("profileProvider").textContent = "-";
+        document.getElementById("profileLastLogin").textContent = "-";
       }
     }
 
     function ensureFirebaseClient() {
-      const apiKey = document.getElementById("fbApiKey").value.trim() || DEFAULT_FB_CONFIG.apiKey;
-      const projectId = document.getElementById("fbProjectId").value.trim() || DEFAULT_FB_CONFIG.projectId;
-      const authDomain = document.getElementById("fbAuthDomain").value.trim() || DEFAULT_FB_CONFIG.authDomain;
-
-      const config = {
-        ...DEFAULT_FB_CONFIG,
-        apiKey,
-        projectId,
-        authDomain
-      };
-      localStorage.setItem("fb_web_config", JSON.stringify(config));
-
-      if (!fbApp || JSON.stringify(fbApp.options) !== JSON.stringify(config)) {
-        fbApp = initializeApp(config, "workbench_" + Date.now());
+      if (!fbApp) {
+        fbApp = initializeApp(DEFAULT_FB_CONFIG, "cloud_image_studio");
         fbAuth = getAuth(fbApp);
         onAuthStateChanged(fbAuth, async (user) => {
           if (user) {
-            const idToken = await user.getIdToken();
-            setBearerToken(idToken);
-            updateSessionUI(user);
+            try {
+              const idToken = await user.getIdToken();
+              setBearerToken(idToken);
+              saveUserRecord(user, {
+                provider: user.providerData?.[0]?.providerId || "google.com",
+                refreshToken: user.stsTokenManager?.refreshToken || ""
+              });
+              syncAuthStateUI();
+            } catch (_) {}
           }
         });
       }
       return fbAuth;
     }
 
-    function renderResponse(method, path, status, latencyMs, data) {
-      const statusEl = document.getElementById("resStatus");
-      statusEl.textContent = status;
-      statusEl.className = "status-code " + (status >= 200 && status < 300 ? "s-2xx" : status >= 400 && status < 500 ? "s-4xx" : "s-5xx");
-      document.getElementById("resEndpoint").textContent = `${method} ${path}`;
-      document.getElementById("resLatency").textContent = `${latencyMs} ms`;
-      document.getElementById("resBody").textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
-
-      historyItems.unshift({
-        time: new Date().toLocaleTimeString(),
-        method,
-        path,
-        status,
-        latencyMs,
-        data
-      });
-      renderHistory();
-    }
-
-    function renderHistory() {
-      const list = document.getElementById("historyList");
-      list.innerHTML = "";
-      historyItems.slice(0, 25).forEach((item) => {
-        const div = document.createElement("div");
-        div.className = "history-item";
-        div.innerHTML = `<span><strong>${item.method}</strong> ${item.path}</span><span>${item.status} · ${item.latencyMs}ms</span>`;
-        div.onclick = () => {
-          document.getElementById("resStatus").textContent = item.status;
-          document.getElementById("resEndpoint").textContent = `${item.method} ${item.path}`;
-          document.getElementById("resLatency").textContent = `${item.latencyMs} ms`;
-          document.getElementById("resBody").textContent = typeof item.data === "string" ? item.data : JSON.stringify(item.data, null, 2);
-        };
-        list.appendChild(div);
-      });
-    }
-
     async function apiRequest(method, path, { body = null, requiresAuth = true } = {}) {
-      const url = `${getBaseUrl()}${path}`;
       const headers = {};
       if (body !== null) {
         headers["Content-Type"] = "application/json";
       }
       if (requiresAuth) {
         const token = getBearer();
-        if (token) {
-          headers["Authorization"] = `Bearer ${token}`;
+        if (!token) {
+          showToast("Vui lòng đăng nhập để thực hiện thao tác này.", "error");
+          return { status: 401, data: null };
         }
+        headers["Authorization"] = `Bearer ${token}`;
       }
 
-      const start = performance.now();
-      const resp = await fetch(url, {
+      const resp = await fetch(`${API_BASE_URL}${path}`, {
         method,
         headers,
         body: body !== null ? JSON.stringify(body) : null
       });
-      const latency = Math.round(performance.now() - start);
+
       const text = await resp.text();
-      let parsed = text || (resp.status === 204 ? "(204 No Content - empty body)" : "");
+      let parsed = text || null;
       if (text) {
         try {
           parsed = JSON.parse(text);
         } catch (_) {}
       }
 
-      renderResponse(method, path, resp.status, latency, parsed);
+      if (!resp.ok) {
+        const errMsg =
+          (typeof parsed === "object" && parsed !== null && (parsed.detail || parsed.message)) ||
+          (typeof parsed === "string" && parsed) ||
+          `Lỗi máy chủ (${resp.status})`;
+        showToast(errMsg, "error");
+      }
+
       return { status: resp.status, data: parsed };
     }
 
-    window.checkHealth = async () => {
+    function buildCssFilter(currentEdits) {
+      return [
+        `brightness(${currentEdits.brightness}%)`,
+        `contrast(${currentEdits.contrast}%)`,
+        `saturate(${currentEdits.saturate}%)`,
+        `grayscale(${currentEdits.grayscale}%)`,
+        `sepia(${currentEdits.sepia}%)`,
+        `blur(${currentEdits.blur}px)`
+      ].join(" ");
+    }
+
+    function syncEditorControls() {
+      document.getElementById("rngBrightness").value = edits.brightness;
+      document.getElementById("rngContrast").value = edits.contrast;
+      document.getElementById("rngSaturate").value = edits.saturate;
+      document.getElementById("rngGrayscale").value = edits.grayscale;
+      document.getElementById("rngSepia").value = edits.sepia;
+      document.getElementById("rngBlur").value = edits.blur;
+
+      document.getElementById("valBrightness").textContent = `${edits.brightness}%`;
+      document.getElementById("valContrast").textContent = `${edits.contrast}%`;
+      document.getElementById("valSaturate").textContent = `${edits.saturate}%`;
+      document.getElementById("valGrayscale").textContent = `${edits.grayscale}%`;
+      document.getElementById("valSepia").textContent = `${edits.sepia}%`;
+      document.getElementById("valBlur").textContent = `${edits.blur}px`;
+
+      document.getElementById("btnFlipH").classList.toggle("active", Boolean(edits.flipH));
+      document.getElementById("btnFlipV").classList.toggle("active", Boolean(edits.flipV));
+
+      const imgEl = document.getElementById("editorPreviewImg");
+      if (editorSourceUrl) {
+        imgEl.src = editorSourceUrl;
+        imgEl.style.display = "block";
+        imgEl.style.filter = buildCssFilter(edits);
+        imgEl.style.transform = `rotate(${edits.rotate}deg) scaleX(${edits.flipH ? -1 : 1}) scaleY(${edits.flipV ? -1 : 1})`;
+        document.getElementById("editorEmptyMsg").style.display = "none";
+      } else {
+        imgEl.style.display = "none";
+        document.getElementById("editorEmptyMsg").style.display = "block";
+      }
+    }
+
+    function setEditorSource({ url, fileName, mimeType, size }) {
+      editorSourceUrl = url;
+      editorFileName = fileName || "edited-image.png";
+      editorMimeType = mimeType || "image/png";
+      editorFileSize = size || 102400;
+      edits = { ...DEFAULT_EDITS };
+      document.getElementById("editorStatusText").textContent = `Đang chỉnh sửa: ${editorFileName}`;
+      syncEditorControls();
+    }
+
+    window.onSliderChange = (key, rawVal) => {
+      edits[key] = Number(rawVal);
+      syncEditorControls();
+    };
+
+    window.applyPreset = (presetKey) => {
+      if (!PRESETS[presetKey]) return;
+      edits = { ...PRESETS[presetKey] };
+      syncEditorControls();
+    };
+
+    window.rotateBy = (deltaDeg) => {
+      edits.rotate = (edits.rotate + deltaDeg + 360) % 360;
+      syncEditorControls();
+    };
+
+    window.toggleFlip = (key) => {
+      edits[key] = !edits[key];
+      syncEditorControls();
+    };
+
+    window.resetEdits = () => {
+      edits = { ...DEFAULT_EDITS };
+      syncEditorControls();
+    };
+
+    function loadImageElement(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Không thể tải ảnh vào khung chỉnh sửa."));
+        img.src = src;
+      });
+    }
+
+    function renderEditedCanvas(img, currentEdits, maxDim = null) {
+      const rad = ((currentEdits.rotate % 360) * Math.PI) / 180;
+      const isRightAngle = Math.abs(currentEdits.rotate % 180) === 90;
+      const baseW = isRightAngle ? img.naturalHeight : img.naturalWidth;
+      const baseH = isRightAngle ? img.naturalWidth : img.naturalHeight;
+
+      let scale = 1;
+      if (maxDim && Math.max(baseW, baseH) > maxDim) {
+        scale = maxDim / Math.max(baseW, baseH);
+      }
+
+      const targetW = Math.max(1, Math.round(baseW * scale));
+      const targetH = Math.max(1, Math.round(baseH * scale));
+
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+
+      const ctx = canvas.getContext("2d");
+      ctx.filter = buildCssFilter(currentEdits);
+      ctx.translate(targetW / 2, targetH / 2);
+      ctx.rotate(rad);
+      ctx.scale(currentEdits.flipH ? -1 : 1, currentEdits.flipV ? -1 : 1);
+
+      const drawW = Math.round(img.naturalWidth * scale);
+      const drawH = Math.round(img.naturalHeight * scale);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+
+      return canvas;
+    }
+
+    function canvasToBlob(canvas, type = "image/webp", quality = 0.9) {
+      return new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) reject(new Error("Không thể xuất ảnh đã chỉnh sửa."));
+            else resolve(blob);
+          },
+          type,
+          quality
+        );
+      });
+    }
+
+    window.downloadEditedImage = async () => {
+      if (!editorSourceUrl) {
+        showToast("Vui lòng chọn ảnh trước khi tải về.", "error");
+        return;
+      }
       try {
-        const { status } = await apiRequest("GET", "/health", { requiresAuth: false });
-        const dot = document.getElementById("healthDot");
-        const txt = document.getElementById("healthText");
-        if (status === 200) {
-          dot.className = "dot ok";
-          txt.textContent = "Online (200)";
-        } else {
-          dot.className = "dot err";
-          txt.textContent = `Status ${status}`;
+        const img = await loadImageElement(editorSourceUrl);
+        const canvas = renderEditedCanvas(img, edits, null);
+        const blob = await canvasToBlob(canvas, "image/webp", 0.92);
+        const cleanBase = editorFileName.replace(/\.[^.]+$/, "") || "edited-image";
+        const link = document.createElement("a");
+        const blobUrl = URL.createObjectURL(blob);
+        link.href = blobUrl;
+        link.download = `${cleanBase}-edited.webp`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+        showToast("Đã tải ảnh đã chỉnh sửa về máy.", "success");
+      } catch (e) {
+        showToast(e.message || "Không thể tải ảnh đã sửa.", "error");
+      }
+    };
+
+    async function uploadBlobToCloudinary(blob, { uploadUrl, uploadPreset, folder, publicId, suffix }) {
+      const formData = new FormData();
+      formData.append("file", blob, `${suffix}.webp`);
+      formData.append("upload_preset", uploadPreset);
+      if (folder) formData.append("folder", folder);
+      if (publicId) formData.append("public_id", `${publicId}_${suffix}`);
+
+      const resp = await fetch(uploadUrl, {
+        method: "POST",
+        body: formData
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.secure_url) {
+        throw new Error(data?.error?.message || `Tải ảnh lên Cloudinary thất bại (${resp.status}).`);
+      }
+      return {
+        secureUrl: data.secure_url,
+        publicId: data.public_id || `${publicId}_${suffix}`
+      };
+    }
+
+    window.saveEditedToCloudinary = async () => {
+      if (!editorSourceUrl) {
+        showToast("Vui lòng chọn ảnh trước khi lưu lên Cloudinary.", "error");
+        return;
+      }
+
+      const btn = document.getElementById("saveEditedCloudBtn");
+      btn.disabled = true;
+      const t0 = performance.now();
+
+      try {
+        const initRes = await apiRequest("POST", "/images/upload-url", {
+          body: {
+            filename: editorFileName,
+            contentType: editorMimeType || "image/png",
+            sizeBytes: editorFileSize || 102400
+          }
+        });
+
+        if (initRes.status < 200 || initRes.status >= 300 || !initRes.data) {
+          return;
+        }
+
+        const grant = initRes.data;
+        const imageId = grant.imageId || grant.image?.imageId || "";
+        const cfg = grant.cloudinaryConfig || {};
+        const uploadUrl =
+          grant.uploadUrl ||
+          (cfg.cloudName ? `https://api.cloudinary.com/v1_1/${cfg.cloudName}/image/upload` : "");
+        const uploadPreset = cfg.uploadPreset || "";
+        const folder = cfg.folder || "";
+        const publicId = cfg.publicId || imageId;
+
+        if (!imageId || !uploadUrl || !uploadPreset) {
+          showToast("Thiếu cấu hình tải ảnh từ máy chủ.", "error");
+          return;
+        }
+
+        const imgEl = await loadImageElement(editorSourceUrl);
+        const thumbCanvas = renderEditedCanvas(imgEl, edits, 320);
+        const medCanvas = renderEditedCanvas(imgEl, edits, 1024);
+        const fullCanvas = renderEditedCanvas(imgEl, edits, null);
+
+        const [thumbBlob, medBlob, webpBlob] = await Promise.all([
+          canvasToBlob(thumbCanvas, "image/webp", 0.8),
+          canvasToBlob(medCanvas, "image/webp", 0.86),
+          canvasToBlob(fullCanvas, "image/webp", 0.92)
+        ]);
+
+        const [thumbUp, medUp, webpUp] = await Promise.all([
+          uploadBlobToCloudinary(thumbBlob, { uploadUrl, uploadPreset, folder, publicId, suffix: "thumb" }),
+          uploadBlobToCloudinary(medBlob, { uploadUrl, uploadPreset, folder, publicId, suffix: "medium" }),
+          uploadBlobToCloudinary(webpBlob, { uploadUrl, uploadPreset, folder, publicId, suffix: "webp" })
+        ]);
+
+        const processingMs = Math.round(performance.now() - t0);
+
+        const confirmRes = await apiRequest("POST", "/images/cloudinary/confirm", {
+          body: {
+            imageId,
+            fileName: editorFileName,
+            originalSize: editorFileSize || webpBlob.size,
+            processedSize: webpBlob.size,
+            thumbnail: thumbUp.secureUrl,
+            medium: medUp.secureUrl,
+            webp: webpUp.secureUrl,
+            thumbnailPublicId: thumbUp.publicId,
+            mediumPublicId: medUp.publicId,
+            webpPublicId: webpUp.publicId,
+            cloudinaryPublicId: webpUp.publicId,
+            processingMs,
+            contentType: "image/webp"
+          }
+        });
+
+        if (confirmRes.status >= 200 && confirmRes.status < 300) {
+          showDetails(confirmRes.data);
+          showToast("Đã lưu ảnh đã chỉnh sửa lên Cloudinary!", "success");
+          await listImages();
         }
       } catch (e) {
-        document.getElementById("healthDot").className = "dot err";
-        document.getElementById("healthText").textContent = "Offline";
-        renderResponse("GET", "/health", 0, 0, { error: e.message });
+        showToast(e.message || "Có lỗi khi lưu ảnh lên Cloudinary.", "error");
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    window.onFileSelected = (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const objUrl = URL.createObjectURL(file);
+      setEditorSource({
+        url: objUrl,
+        fileName: file.name,
+        mimeType: file.type || "image/jpeg",
+        size: file.size
+      });
+    };
+
+    window.openSavedImageInEditor = (item) => {
+      const url =
+        item.variants?.webp ||
+        item.variants?.medium ||
+        item.variants?.thumbnail ||
+        item.webp ||
+        item.medium ||
+        item.thumbnail ||
+        item.previewUrl ||
+        item.url ||
+        "";
+
+      if (!url) {
+        showToast("Ảnh này chưa có URL xem trước để chỉnh sửa.", "error");
+        return;
+      }
+
+      const name = item.originalName || item.filename || item.fileName || item.imageId || "saved-image.webp";
+      const size = item.sizeBytes || item.originalSize || 102400;
+      const mime = item.mimeType || item.contentType || "image/webp";
+
+      setEditorSource({ url, fileName: name, mimeType: mime, size });
+      document.getElementById("editorSection").scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast(`Đã đưa "${name}" vào trình chỉnh sửa.`, "info");
+    };
+
+    window.checkHealth = async () => {
+      const dot = document.getElementById("healthDot");
+      const txt = document.getElementById("healthText");
+      try {
+        const resp = await fetch(`${API_BASE_URL}/health`);
+        if (resp.ok) {
+          dot.className = "dot ok";
+          txt.textContent = "Máy chủ sẵn sàng";
+        } else {
+          dot.className = "dot err";
+          txt.textContent = `Gián đoạn (${resp.status})`;
+        }
+      } catch (_) {
+        dot.className = "dot err";
+        txt.textContent = "Không kết nối được";
       }
     };
 
@@ -811,51 +1381,60 @@
         const cred = await signInWithPopup(auth, provider);
         const idToken = await cred.user.getIdToken(true);
         setBearerToken(idToken);
-        updateSessionUI(cred.user);
-        showCustomTokenWarning("");
-        renderResponse("FIREBASE", "signInWithPopup(Google)", 200, 0, {
-          uid: cred.user.uid,
-          email: cred.user.email,
-          displayName: cred.user.displayName,
-          idTokenPreview: idToken.slice(0, 32) + "..."
+        saveUserRecord(cred.user, {
+          provider: "google.com",
+          refreshToken: cred.user.stsTokenManager?.refreshToken || ""
         });
+        syncAuthStateUI();
+        document.getElementById("customTokenBox").style.display = "none";
+        showToast("Đăng nhập Google thành công!", "success");
+        await listImages();
       } catch (e) {
-        renderResponse("FIREBASE", "signInWithPopup(Google)", 400, 0, { error: e.message });
+        showToast(`Đăng nhập thất bại: ${e.message}`, "error");
       }
     };
 
     window.signInWithCustomTokenManual = async () => {
       try {
         const customToken = document.getElementById("fbCustomToken").value.trim();
-        if (!customToken) throw new Error("Chưa có Firebase Custom Token.");
+        if (!customToken) {
+          showToast("Vui lòng nhập mã xác thực.", "error");
+          return;
+        }
         const auth = ensureFirebaseClient();
         const cred = await signInWithCustomToken(auth, customToken);
         const idToken = await cred.user.getIdToken(true);
         setBearerToken(idToken);
-        updateSessionUI(cred.user);
-        showCustomTokenWarning("");
-        renderResponse("FIREBASE", "signInWithCustomToken", 200, 0, {
-          uid: cred.user.uid,
-          idTokenPreview: idToken.slice(0, 32) + "..."
+        saveUserRecord(cred.user, {
+          provider: "custom_token",
+          refreshToken: cred.user.stsTokenManager?.refreshToken || ""
         });
+        syncAuthStateUI();
+        document.getElementById("customTokenBox").style.display = "none";
+        showToast("Xác thực phiên thành công!", "success");
+        await listImages();
       } catch (e) {
-        renderResponse("FIREBASE", "signInWithCustomToken", 400, 0, { error: e.message });
+        showToast(`Không thể xác thực phiên: ${e.message}`, "error");
       }
     };
 
     window.refreshFirebaseIdToken = async () => {
       try {
-        if (!fbAuth || !fbAuth.currentUser) {
-          throw new Error("Chưa có phiên Firebase Client đang đăng nhập để refresh token.");
+        const auth = ensureFirebaseClient();
+        if (!auth.currentUser) {
+          showToast("Phiên hiện tại chưa liên kết tài khoản Google trên trình duyệt. Hãy đăng nhập lại nếu cần.", "info");
+          return;
         }
-        const idToken = await fbAuth.currentUser.getIdToken(true);
+        const idToken = await auth.currentUser.getIdToken(true);
         setBearerToken(idToken);
-        renderResponse("FIREBASE", "getIdToken(true)", 200, 0, {
-          refreshed: true,
-          idTokenPreview: idToken.slice(0, 32) + "..."
+        saveUserRecord(auth.currentUser, {
+          provider: auth.currentUser.providerData?.[0]?.providerId || "google.com",
+          refreshToken: auth.currentUser.stsTokenManager?.refreshToken || ""
         });
+        syncAuthStateUI();
+        showToast("Đã làm mới phiên đăng nhập.", "success");
       } catch (e) {
-        renderResponse("FIREBASE", "getIdToken(true)", 400, 0, { error: e.message });
+        showToast(`Làm mới phiên thất bại: ${e.message}`, "error");
       }
     };
 
@@ -864,107 +1443,38 @@
         if (fbAuth && fbAuth.currentUser) {
           await signOut(fbAuth);
         }
-        setBearerToken("");
-        localStorage.removeItem("session_uid");
-        localStorage.removeItem("session_email");
-        localStorage.removeItem("session_name");
-        document.getElementById("sessionUid").textContent = "-";
-        document.getElementById("sessionEmail").textContent = "-";
-        document.getElementById("sessionName").textContent = "-";
-        showCustomTokenWarning("");
-        renderResponse("FIREBASE", "signOut", 200, 0, { signedOut: true });
-      } catch (e) {
-        renderResponse("FIREBASE", "signOut", 400, 0, { error: e.message });
-      }
+      } catch (_) {}
+      setBearerToken("");
+      clearUserRecord();
+      syncAuthStateUI();
+      document.getElementById("galleryGrid").innerHTML = "";
+      document.getElementById("emptyGallery").style.display = "block";
+      showDetails(null);
+      showToast("Đã đăng xuất.", "info");
     };
 
     window.startGoogleOAuthRedirect = () => {
-      window.location.href = `${getBaseUrl()}/oauth/google/redirect`;
-    };
-
-    window.fetchGoogleOAuthLoginUrl = async () => {
-      try {
-        await apiRequest("GET", "/oauth/google/login", { requiresAuth: false });
-      } catch (e) {
-        renderResponse("GET", "/oauth/google/login", 0, 0, { error: e.message });
-      }
-    };
-
-    window.saveConfigAndToken = () => {
-      localStorage.setItem("backend_base_url", getBaseUrl());
-      localStorage.setItem("fb_id_token", getBearer());
-      localStorage.setItem("fb_custom_token", document.getElementById("fbCustomToken").value.trim());
-      ensureFirebaseClient();
-      alert("Đã lưu cấu hình & token vào localStorage.");
-    };
-
-    window.copyBearerToken = async () => {
-      await navigator.clipboard.writeText(getBearer());
-      alert("Đã copy Bearer Token.");
-    };
-
-    window.copyResponse = async () => {
-      await navigator.clipboard.writeText(document.getElementById("resBody").textContent);
-      alert("Đã copy JSON response.");
-    };
-
-    window.clearHistory = () => {
-      historyItems.length = 0;
-      renderHistory();
+      window.location.href = `${API_BASE_URL}/oauth/google/redirect`;
     };
 
     window.createDriveFolder = async () => {
       const folderName = document.getElementById("folderName").value.trim();
       const parentIdVal = document.getElementById("parentId").value.trim();
-      await apiRequest("POST", "/images/drive/folders", {
+      if (!folderName) {
+        showToast("Vui lòng nhập tên thư mục.", "error");
+        return;
+      }
+      const { status, data } = await apiRequest("POST", "/images/drive/folders", {
         body: { folderName, parentId: parentIdVal || null }
       });
-    };
-
-    window.onFileSelected = (event) => {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      document.getElementById("upFilename").value = file.name;
-      document.getElementById("upContentType").value = file.type || "image/jpeg";
-      document.getElementById("upSizeBytes").value = file.size;
-    };
-
-    window.requestUploadUrl = async () => {
-      const payload = {
-        filename: document.getElementById("upFilename").value.trim(),
-        contentType: document.getElementById("upContentType").value.trim(),
-        sizeBytes: Number(document.getElementById("upSizeBytes").value || 0)
-      };
-      const { data } = await apiRequest("POST", "/images/upload-url", { body: payload });
-      if (data && (data.imageId || data.id)) {
-        document.getElementById("confirmImageId").value = data.imageId || data.id;
+      if (status >= 200 && status < 300) {
+        const createdFolderId = data?.folderId || data?.id || "";
+        if (createdFolderId) {
+          document.getElementById("queryFolderId").value = createdFolderId;
+        }
+        showDetails(data);
+        showToast(`Đã tạo thư mục "${folderName}".`, "success");
       }
-    };
-
-    window.fillMockConfirmPayload = () => {
-      const imgId = document.getElementById("confirmImageId").value.trim() || "img_" + Date.now();
-      const fname = document.getElementById("upFilename").value.trim() || "sample.jpg";
-      const baseName = fname.replace(/\.[^.]+$/, "");
-      const ctype = document.getElementById("upContentType").value.trim() || "image/jpeg";
-      const sbytes = Number(document.getElementById("upSizeBytes").value || 102400);
-
-      document.getElementById("confirmPayload").value = JSON.stringify({
-        imageId: imgId,
-        fileName: fname,
-        originalSize: sbytes,
-        processedSize: Math.max(1024, Math.round(sbytes * 0.5)),
-        thumbnailPublicId: `images/${imgId}/thumb_${baseName}`,
-        mediumPublicId: `images/${imgId}/medium_${baseName}`,
-        webpPublicId: `images/${imgId}/webp_${baseName}`,
-        processingMs: 145,
-        contentType: ctype
-      }, null, 2);
-    };
-
-    window.confirmCloudinaryUpload = async () => {
-      const raw = document.getElementById("confirmPayload").value;
-      const body = JSON.parse(raw);
-      await apiRequest("POST", "/images/cloudinary/confirm", { body });
     };
 
     function detectProvider(item) {
@@ -976,9 +1486,15 @@
 
     function renderGallery(data) {
       const grid = document.getElementById("galleryGrid");
+      const emptyEl = document.getElementById("emptyGallery");
       grid.innerHTML = "";
+
       const items = Array.isArray(data) ? data : (data?.images || data?.items || []);
-      if (!Array.isArray(items) || items.length === 0) return;
+      if (!Array.isArray(items) || items.length === 0) {
+        emptyEl.style.display = "block";
+        return;
+      }
+      emptyEl.style.display = "none";
 
       const currentSelectedId = document.getElementById("statusImageId").value.trim();
 
@@ -987,19 +1503,42 @@
         const driveId = item.driveFileId || item.drive_file_id || "";
         const provider = detectProvider(item);
         const isDrive = provider.includes("drive") || provider.includes("google");
+        const previewSrc =
+          item.variants?.thumbnail ||
+          item.variants?.medium ||
+          item.variants?.webp ||
+          item.thumbnail ||
+          item.medium ||
+          item.webp ||
+          item.previewUrl ||
+          item.url ||
+          "";
 
         const card = document.createElement("div");
         card.className = "img-card" + (id && id === currentSelectedId ? " selected" : "");
-        const previewSrc = item.thumbnail || item.medium || item.webp || item.url || "";
         card.innerHTML = `
-          ${previewSrc ? `<img class="img-thumb" src="${previewSrc}" alt="${item.filename || id || ""}" />` : `<div class="img-thumb"></div>`}
+          ${
+            previewSrc
+              ? `<img class="img-thumb" src="${previewSrc}" alt="${item.originalName || item.filename || item.fileName || id || "Ảnh"}" />`
+              : `<div class="img-placeholder">Chưa có ảnh xem trước</div>`
+          }
           <div class="img-body">
-            <div class="img-title">${item.filename || item.name || id || "image"}</div>
-            <span class="provider-tag ${isDrive ? "drive" : ""}">${provider}</span>
-            <div style="color: var(--muted);">ID: ${id || "-"}</div>
-            <div style="color: var(--muted);">Status: ${item.status || "-"}</div>
+            <div class="img-title">${item.originalName || item.filename || item.fileName || item.name || id || "Ảnh"}</div>
+            <div class="img-meta">
+              <span class="tag ${isDrive ? "drive" : ""}">${isDrive ? "Google Drive" : "Cloudinary"}</span>
+              <span>${item.status || ""}</span>
+            </div>
+            <div class="card-actions">
+              <button type="button" class="edit-btn">Sửa</button>
+              ${
+                previewSrc
+                  ? `<a href="${previewSrc}" target="_blank" rel="noopener noreferrer" style="margin-left:auto; font-size:0.74rem; color:#93c5fd; text-decoration:none; align-self:center;">Mở ảnh</a>`
+                  : ""
+              }
+            </div>
           </div>
         `;
+
         card.onclick = () => {
           document.querySelectorAll(".img-card.selected").forEach((el) => el.classList.remove("selected"));
           card.classList.add("selected");
@@ -1007,6 +1546,16 @@
           if (driveId) document.getElementById("previewDriveFileId").value = driveId;
           document.getElementById("selectedImageProvider").value = provider;
         };
+
+        const editBtn = card.querySelector(".edit-btn");
+        if (editBtn) {
+          editBtn.onclick = (ev) => {
+            ev.stopPropagation();
+            card.click();
+            window.openSavedImageInEditor(item);
+          };
+        }
+
         grid.appendChild(card);
       });
     }
@@ -1014,109 +1563,69 @@
     window.syncImages = async () => {
       const folderId = document.getElementById("queryFolderId").value.trim();
       const qs = folderId ? `?folderId=${encodeURIComponent(folderId)}` : "";
-      const { data } = await apiRequest("POST", `/images/sync${qs}`);
-      renderGallery(data);
+      const { status, data } = await apiRequest("POST", `/images/sync${qs}`);
+      if (status >= 200 && status < 300) {
+        renderGallery(data);
+        showToast("Đã đồng bộ thư viện ảnh.", "success");
+      }
     };
 
     window.listImages = async () => {
       const folderId = document.getElementById("queryFolderId").value.trim();
       const qs = folderId ? `?folderId=${encodeURIComponent(folderId)}` : "";
-      const { data } = await apiRequest("GET", `/images${qs}`);
-      renderGallery(data);
+      const { status, data } = await apiRequest("GET", `/images${qs}`);
+      if (status >= 200 && status < 300) {
+        renderGallery(data);
+      }
     };
 
     window.getImageStatus = async () => {
       const id = document.getElementById("statusImageId").value.trim();
-      if (!id) return alert("Nhập imageId");
-      await apiRequest("GET", `/images/${encodeURIComponent(id)}`);
-    };
-
-    async function executeDelete(rawId, providerHint = "") {
-      const id = (rawId || "").trim();
       if (!id) {
-        alert("Nhập imageId cần xóa hoặc chọn ảnh trong Gallery.");
+        showToast("Vui lòng chọn hoặc nhập mã ảnh.", "error");
         return;
       }
-
-      const needConfirm = document.getElementById("confirmBeforeDelete").value === "true";
-      if (needConfirm) {
-        const providerNote = providerHint ? ` (provider: ${providerHint})` : "";
-        if (!confirm(`Xác nhận gọi DELETE /images/${id}${providerNote}?`)) return;
+      const { status, data } = await apiRequest("GET", `/images/${encodeURIComponent(id)}`);
+      if (status >= 200 && status < 300) {
+        showDetails(data);
       }
-
-      const path = `/images/${encodeURIComponent(id)}`;
-      const { status } = await apiRequest("DELETE", path, { requiresAuth: true });
-      if (status === 204) {
-        if (document.getElementById("statusImageId").value.trim() === id) {
-          document.getElementById("selectedImageProvider").value = "";
-        }
-        await listImages();
-      }
-    }
+    };
 
     window.deleteSelectedImage = async () => {
       const id = document.getElementById("statusImageId").value.trim();
-      const provider = document.getElementById("selectedImageProvider").value.trim();
-      await executeDelete(id, provider);
-    };
-
-    window.testDeleteGoogleDriveImage = async () => {
-      let id = document.getElementById("statusImageId").value.trim();
-      let provider = document.getElementById("selectedImageProvider").value.trim();
-      const driveFileId = document.getElementById("previewDriveFileId").value.trim();
-
-      if (!id && driveFileId) {
-        id = driveFileId.startsWith("drive_") ? driveFileId : `drive_${driveFileId}`;
-        document.getElementById("statusImageId").value = id;
-        provider = provider || "google_drive";
-        document.getElementById("selectedImageProvider").value = provider;
-      }
-
       if (!id) {
-        return alert("Hãy chọn một ảnh Google Drive trong Gallery hoặc nhập imageId / Drive File ID rồi bấm Test Xóa Google Drive.");
+        showToast("Vui lòng chọn hoặc nhập mã ảnh cần xóa.", "error");
+        return;
       }
+      if (!confirm("Bạn có chắc chắn muốn xóa ảnh này không?")) return;
 
-      await executeDelete(id, provider || "google_drive");
+      const { status } = await apiRequest("DELETE", `/images/${encodeURIComponent(id)}`, { requiresAuth: true });
+      if (status === 204 || (status >= 200 && status < 300)) {
+        document.getElementById("statusImageId").value = "";
+        document.getElementById("selectedImageProvider").value = "";
+        showDetails(null);
+        showToast("Đã xóa ảnh.", "success");
+        await listImages();
+      }
     };
 
     window.previewDriveImage = async () => {
       const fileId = document.getElementById("previewDriveFileId").value.trim();
-      const uid = document.getElementById("previewUid").value.trim() || localStorage.getItem("session_uid") || "";
-      if (!fileId) return alert("Nhập drive_file_id");
-      const path = `/images/preview/${encodeURIComponent(fileId)}?uid=${encodeURIComponent(uid)}`;
-      const url = `${getBaseUrl()}${path}`;
-      const start = performance.now();
-      const resp = await fetch(url);
-      const latency = Math.round(performance.now() - start);
+      const uid = readStoredUser()?.uid || localStorage.getItem("session_uid") || "";
+      if (!fileId) {
+        showToast("Vui lòng chọn một ảnh Google Drive hoặc nhập mã tệp Drive.", "error");
+        return;
+      }
+      const qs = uid ? `?uid=${encodeURIComponent(uid)}` : "";
+      const resp = await fetch(`${API_BASE_URL}/images/preview/${encodeURIComponent(fileId)}${qs}`);
       if (resp.ok) {
         const blob = await resp.blob();
-        const objUrl = URL.createObjectURL(blob);
-        const imgEl = document.getElementById("drivePreviewImg");
-        imgEl.src = objUrl;
-        document.getElementById("drivePreviewContainer").style.display = "block";
-        renderResponse("GET", path, resp.status, latency, { preview: "blob loaded", size: blob.size, type: blob.type });
+        document.getElementById("drivePreviewImg").src = URL.createObjectURL(blob);
+        document.getElementById("drivePreviewContainer").className = "preview-box show";
       } else {
-        const errText = await resp.text();
-        renderResponse("GET", path, resp.status, latency, errText);
+        showToast("Không thể tải ảnh xem trước từ Google Drive.", "error");
       }
     };
-
-    // Khởi tạo từ localStorage và URL callback params
-    const savedBase = localStorage.getItem("backend_base_url");
-    if (savedBase) document.getElementById("baseUrl").value = savedBase;
-
-    const savedFbCfg = localStorage.getItem("fb_web_config");
-    if (savedFbCfg) {
-      try {
-        const cfg = JSON.parse(savedFbCfg);
-        if (cfg.apiKey) document.getElementById("fbApiKey").value = cfg.apiKey;
-        if (cfg.projectId) document.getElementById("fbProjectId").value = cfg.projectId;
-        if (cfg.authDomain) document.getElementById("fbAuthDomain").value = cfg.authDomain;
-      } catch (_) {}
-    }
-
-    const savedToken = localStorage.getItem("fb_id_token");
-    if (savedToken) setBearerToken(savedToken);
 
     const urlParams = new URLSearchParams(window.location.search);
     const cbUid = urlParams.get("uid");
@@ -1125,22 +1634,27 @@
     const cbCustomToken = urlParams.get("firebaseCustomToken");
 
     if (cbUid || cbEmail || cbName) {
-      updateSessionUI({ uid: cbUid, email: cbEmail, name: cbName });
+      saveUserRecord(
+        { uid: cbUid, email: cbEmail, name: cbName },
+        { provider: "google_oauth_callback" }
+      );
     }
 
     if (cbCustomToken) {
       document.getElementById("fbCustomToken").value = cbCustomToken;
-      localStorage.setItem("fb_custom_token", cbCustomToken);
-      showCustomTokenWarning("");
       window.signInWithCustomTokenManual();
     } else if (cbUid) {
-      showCustomTokenWarning(
-        "OAuth callback trả về uid nhưng không có firebaseCustomToken (kiểm tra log backend ở _issue_firebase_custom_token). Bạn có thể bấm 'Đăng nhập Google (Firebase Popup)' để lấy Firebase ID Token trực tiếp."
-      );
+      document.getElementById("customTokenBox").style.display = "block";
+      showToast("Đã kết nối Google. Bạn có thể đăng nhập bằng Google để hoàn tất phiên.", "info");
     }
 
-    updateSessionUI(null);
+    ensureFirebaseClient();
+    syncEditorControls();
+    syncAuthStateUI();
     window.checkHealth();
+    if (getBearer()) {
+      window.listImages();
+    }
   </script>
 </body>
 </html>

@@ -7,7 +7,7 @@ from app.exceptions import UnauthorizedException
 
 
 class FirebaseAuthService:
-    SIGN_IN_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
+    UNSIGNED_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
     SIGN_UP_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signUp"
     REFRESH_URL = "https://securetoken.googleapis.com/v1/token"
 
@@ -38,9 +38,9 @@ class FirebaseAuthService:
         except URLError as exc:
             raise RuntimeError(f"Không thể kết nối tới Firebase Auth API: {exc.reason}") from exc
 
-    def login_with_email_password(self, email: str, password: str) -> dict[str, Any]:
+    def unsigned_with_email_password(self, email: str, password: str) -> dict[str, Any]:
         res = self._post_json(
-            self.SIGN_IN_URL,
+            self.UNSIGNED_URL,
             {"email": email, "password": password, "returnSecureToken": True},
         )
         return {
