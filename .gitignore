@@ -156,7 +156,7 @@ prompt_frontend_react_v2.md
 CLAUDE.local.md
 .claude/settings.local.json
 
-# ---- Bí mật / credentials: TUYỆT ĐỐI KHÔNG commit (kiểm tra bởi tests/smoke/repo-hygiene-smoke.mjs) ----
+# ---- Bí mật / credentials: TUYỆT ĐỐI KHÔNG commit (kiểm tra bởi tests/smoke/repo-hygiene-smoke.mjs và backend/tests/test_repo_hygiene.py) ----
 credentials/
 **/credentials/
 *adminsdk*.json
