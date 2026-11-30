@@ -13,7 +13,7 @@
 | Firebase CLI | mới nhất | `npm i -g firebase-tools` — chỉ cần để deploy rules/indexes |
 
 ```bash
-# Frontend (thư mục gốc repo, nhánh release/rc1)
+# Frontend (thư mục gốc repo, nhánh release/rc1-clean)
 npm ci
 
 # Backend
