@@ -115,11 +115,7 @@ function MockGalleryPage({ missingProviderNotice = null }) {
           <h1 id="gallery-title">
             Thư viện ảnh <MockBadge />
           </h1>
-          <p className="page-header__text">
-            {loading || error
-              ? 'Ảnh của bạn, mới nhất trước.'
-              : `${items.length} ảnh · tối đa ${PAGE_SIZE} ảnh mới nhất mỗi lần tải.`}
-          </p>
+          <p className="page-header__text">Quản lý và xem lại những hình ảnh đã được tối ưu.</p>
         </div>
         <div className="page-header__actions">
           <button type="button" className="btn btn--ghost" onClick={reload} disabled={loading}>
@@ -141,8 +137,8 @@ function MockGalleryPage({ missingProviderNotice = null }) {
       {/* Gallery đang ở chế độ MOCK (mặc định). Dữ liệu luôn là MOCK, kể cả khi đã đăng nhập Firebase thật. */}
       {!isMock && (
         <p className="notice" role="note">
-          Bạn đang đăng nhập Firebase thật, nhưng thư viện CHƯA kết nối Firestore (sẽ làm ở bước sau). Dữ liệu
-          bên dưới chỉ là kho MOCK; ảnh MOCK không thuộc UID của tài khoản này nên danh sách có thể trống.
+          Chế độ demo: thư viện CHƯA kết nối Firestore nên chỉ hiển thị dữ liệu mẫu, không phải ảnh trong tài khoản của
+          bạn. Danh sách có thể trống.
         </p>
       )}
 

@@ -52,7 +52,7 @@ const FIREBASE_AUTH = { user: realUser };
 const WARN = 'thiếu GalleryServicesContext.Provider';
 const isMockPage = (html) => html.includes('Thử trạng thái MOCK') && html.includes('class="mock-badge"');
 const isConfigError = (html) => html.includes('Cấu hình Gallery REAL không hợp lệ') && html.includes('role="alert"');
-const noMockLeak = (html) => !html.includes('Thử trạng thái MOCK') && !html.includes('mock-badge') && !html.includes('image-card') && !html.includes('Chưa có ảnh nào') && !html.includes('Đang tải danh sách ảnh') && !html.includes('real-badge');
+const noMockLeak = (html) => !html.includes('Thử trạng thái MOCK') && !html.includes('mock-badge') && !html.includes('image-card') && !html.includes('Chưa có ảnh nào') && !html.includes('Đang tải danh sách ảnh') && !html.includes('Quản lý và xem lại những hình ảnh đã được tối ưu');
 
 try {
   const netBefore = globalNetCalls;
@@ -130,7 +130,7 @@ try {
       const spyCalls = [];
       const realP = withProvider({ mode: 'real', isMock: false, configError: null, listPage: (a) => { spyCalls.push(a); return Promise.resolve({ items: [], nextCursor: null, hasMore: false }); } }, FIREBASE_AUTH);
       await tick(5);
-      check(`có Provider REAL [${label}]/giao diện REAL (nhãn DỮ LIỆU THẬT, đang tải), không MOCK, không cảnh báo, render không gọi listPage`, realP.includes('real-badge') && realP.includes('Đang tải danh sách ảnh') && !realP.includes('MOCK') && !realP.includes(WARN) && spyCalls.length === 0);
+      check(`có Provider REAL [${label}]/giao diện REAL (mô tả thư viện, đang tải), không MOCK, không cảnh báo, render không gọi listPage`, realP.includes('Quản lý và xem lại những hình ảnh đã được tối ưu') && realP.includes('Đang tải danh sách ảnh') && !realP.includes('MOCK') && !realP.includes(WARN) && spyCalls.length === 0);
       const invalidP = withProvider({ mode: 'invalid', isMock: false, configError: { message: 'Gallery REAL chưa dùng được: thiếu VITE_API_BASE_URL.', missing: [] }, listPage: null }, FIREBASE_AUTH);
       check(`có Provider invalid [${label}]/lỗi cấu hình của Provider như trước, không cảnh báo thiếu Provider`, isConfigError(invalidP) && invalidP.includes('thiếu VITE_API_BASE_URL') && !invalidP.includes('GalleryServicesContext.Provider'));
     });
@@ -159,7 +159,7 @@ try {
     const st = c.getSnapshot();
     check('Provider REAL/luồng Gallery vẫn chạy: 25 ảnh qua 2 trang, cursor đúng, hết trang', st.items.length === 25 && st.hasMore === false && calls.length === 2 && new URL(calls[1].url).searchParams.get('cursor') === 'cur_page2' && calls.every((x) => x.init.headers.Authorization === 'Bearer TOKEN-A' && !/owner|uid/i.test(x.url)));
     const html = strip(renderToString(h(Router.MemoryRouter, null, h(RealGalleryView, { list: st, onReload() {}, onLoadMore() {} }))));
-    check('Provider REAL/giao diện hiển thị 25 thẻ, nhãn DỮ LIỆU THẬT, không MOCK, không cảnh báo thiếu Provider', (html.match(/class="image-card"/g) || []).length === 25 && html.includes('real-badge') && !html.includes('MOCK') && !html.includes(WARN));
+    check('Provider REAL/giao diện hiển thị 25 thẻ, mô tả thư viện, không MOCK, không cảnh báo thiếu Provider', (html.match(/class="image-card"/g) || []).length === 25 && html.includes('Quản lý và xem lại những hình ảnh đã được tối ưu') && !html.includes('MOCK') && !html.includes(WARN));
     unsub();
   });
 

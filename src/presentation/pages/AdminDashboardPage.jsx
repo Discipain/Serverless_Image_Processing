@@ -4,7 +4,6 @@ import { useAdminStats } from '../hooks/useAdminStats';
 import { describeAdminError, toAdminStatsView } from '../utils/adminStatsView';
 import { ErrorState } from '../components/common/ErrorState';
 import { MockBadge } from '../components/common/MockBadge';
-import { RealBadge } from '../components/common/RealBadge';
 import { Icon } from '../components/common/Icon';
 import { AdminAccessDenied } from '../components/layout/AdminRoute';
 
@@ -62,7 +61,7 @@ export function AdminStatsContent({ services }) {
 /** Giao diện thuần theo trạng thái (không gọi mạng) — test được bằng SSR cho mọi trạng thái loading/ready/error. */
 export function AdminStatsView({ isMock, status, data, error, fetchedAt = null, onReload, onRecheck }) {
   const loading = status === 'loading';
-  const badge = isMock ? <MockBadge /> : <RealBadge />;
+  const badge = isMock ? <MockBadge /> : null;
 
   if (status === 'error') {
     const info = describeAdminError(error);
@@ -102,7 +101,7 @@ export function AdminStatsView({ isMock, status, data, error, fetchedAt = null, 
           Cửa sổ <strong>{view?.windowText ?? '24 giờ qua'}</strong>, tính trên mọi người dùng. Máy chủ lưu đệm kết quả 5 phút nên số liệu
           có thể chậm tối đa 5 phút.
           {fetchedAt && ` Cập nhật lúc ${timeFormat.format(fetchedAt)}.`}
-          {isMock && ' Dữ liệu MOCK — tính từ ảnh tải lên trong phiên này, không phải Backend thật.'}
+          {isMock && ' Dữ liệu MOCK (demo) — chỉ tính từ ảnh tải lên trong phiên này.'}
         </span>
       </p>
 
