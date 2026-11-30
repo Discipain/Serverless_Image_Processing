@@ -6,7 +6,8 @@ import { ROUTES } from '../../constants/routes';
 import { formatBytes, formatSavedPercent, remainingSeconds } from '../../utils/format';
 import { MockBadge } from '../common/MockBadge';
 import { RealBadge } from '../common/RealBadge';
-import { LoadingState } from '../common/LoadingState';
+import { Icon } from '../common/Icon';
+import { ImageComparison } from './ImageComparison';
 
 // Hai bộ chữ: MOCK (giữ NGUYÊN từng chữ của H4A) và REAL (Signed Upload, H4B-5). `mode` mặc định 'mock' để tương thích.
 const STAGE_TEXT = {
@@ -80,25 +81,6 @@ function useRemainingSeconds(notBefore) {
   return remainingSeconds(notBefore, now);
 }
 
-// Xem trước bằng dữ liệu CỤC BỘ (data URL từ Blob đã nén trong bộ nhớ) — tuyệt đối không dùng URL Cloudinary giả.
-function LocalPreview({ blob }) {
-  const [src, setSrc] = useState(null);
-  useEffect(() => {
-    if (!blob) return undefined;
-    const reader = new FileReader();
-    reader.onload = () => setSrc(typeof reader.result === 'string' ? reader.result : null);
-    reader.onerror = () => setSrc(null);
-    reader.readAsDataURL(blob);
-    return () => {
-      reader.onload = null;
-      reader.onerror = null;
-      if (reader.readyState === 1) reader.abort();
-    };
-  }, [blob]);
-  if (!src) return null;
-  return <img className="upload-result__preview" src={src} alt="Xem trước thumbnail (từ bộ nhớ trình duyệt)" />;
-}
-
 function Row({ label, children }) {
   return (
     <div className="upload-result__row">
@@ -110,52 +92,124 @@ function Row({ label, children }) {
 
 const dims = (v) => (v?.width && v?.height ? ` · ${v.width}×${v.height}` : '');
 
+// Thứ tự các bước của luồng (dùng để hiển thị bước nào đã qua). Luồng chạy tuần tự nên suy ra từ bước hiện tại là đúng.
+const STAGE_ORDER = {
+  mock: ['VALIDATING', 'COMPRESSING', 'UPLOADING', 'CONFIRMING'],
+  real: ['VALIDATING', 'COMPRESSING', 'AUTHORIZING', 'UPLOADING', 'CONFIRMING'],
+};
+const STAGE_SHORT = { VALIDATING: 'Kiểm tra', COMPRESSING: 'Nén', AUTHORIZING: 'Xin quyền', UPLOADING: 'Tải lên', CONFIRMING: 'Xác nhận' };
+
+function StageSteps({ mode, stage }) {
+  const order = STAGE_ORDER[mode] ?? STAGE_ORDER.mock;
+  const current = order.indexOf(stage);
+  return (
+    <ol className="stage-steps" aria-label="Các bước xử lý">
+      {order.map((key, index) => {
+        const status = current < 0 ? '' : index < current ? 'done' : index === current ? 'current' : '';
+        return (
+          <li
+            key={key}
+            className={`stage-steps__item${status ? ` stage-steps__item--${status}` : ''}`}
+            aria-current={status === 'current' ? 'step' : undefined}
+          >
+            {status === 'done' && <Icon name="check" size={14} />}
+            {STAGE_SHORT[key]}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function TechDetails({ children }) {
+  return (
+    <details className="tech-details">
+      <summary>Chi tiết kỹ thuật</summary>
+      <div className="tech-details__body">{children}</div>
+    </details>
+  );
+}
+
 function ProgressBlock({ state, mode, onCancel }) {
   const { stage, progress } = state;
   const real = mode === 'real';
   const showCancel = stage === 'UPLOADING' || stage === 'CONFIRMING' || (real && stage === 'AUTHORIZING');
   const loading = stage === 'COMPRESSING' || stage === 'CONFIRMING' || (real && stage === 'AUTHORIZING');
+  const uploading = stage === 'UPLOADING' && Boolean(progress);
   return (
     <div className="upload-status" role="status" aria-live="polite">
-      <p className="upload-status__title">
-        {STAGE_TEXT[mode]?.[stage] ?? 'Đang xử lý…'} <ModeBadge mode={mode} />
-      </p>
-      {state.fileName && (
-        <p className="upload-status__muted">
-          File: {state.fileName}
-          {Number.isFinite(state.fileSize) ? ` · ${formatBytes(state.fileSize)} (ảnh gốc)` : ''}
-        </p>
-      )}
-      {state.variants && (
-        <ul className="upload-status__muted" aria-label="Kết quả xử lý các biến thể">
-          {Object.keys(VARIANT_LABEL).map((key) => (
-            <li key={key}>
-              {VARIANT_LABEL[key]}: {formatBytes(state.variants[key]?.bytes ?? 0)}
-              {dims(state.variants[key])}
-            </li>
-          ))}
-        </ul>
-      )}
-      {state.imageId && (
-        <p className="upload-status__muted">
-          imageId (tạo một lần trước khi nén): <code>{state.imageId}</code>
-        </p>
-      )}
-      {stage === 'UPLOADING' && progress && (
-        <>
-          <progress className="upload-status__bar" max={100} value={progress.overallPercent} aria-label={real ? 'Tiến độ upload' : 'Tiến độ upload giả lập'} />
-          <p className="upload-status__muted">
-            {real ? 'Tiến độ upload' : 'Tiến độ giả lập (MOCK)'}: {progress.overallPercent}%
-            {progress.variant ? ` · đang gửi ${VARIANT_LABEL[progress.variant] ?? progress.variant}: ${progress.variantPercent}%` : ''}
+      <div className="file-card">
+        <div className="file-card__thumb" aria-hidden="true">
+          <Icon name="image" size={28} />
+        </div>
+        <div className="file-card__body">
+          <p className="upload-status__title">
+            {STAGE_TEXT[mode]?.[stage] ?? 'Đang xử lý…'} <ModeBadge mode={mode} />
           </p>
-        </>
-      )}
-      {loading && <LoadingState message="Vui lòng chờ…" />}
-      {showCancel && (
-        <button type="button" className="btn btn--ghost" onClick={onCancel}>
-          Hủy
-        </button>
-      )}
+          {state.fileName && (
+            <p className="upload-status__muted">
+              File: {state.fileName}
+              {Number.isFinite(state.fileSize) ? ` · ${formatBytes(state.fileSize)} (ảnh gốc)` : ''}
+            </p>
+          )}
+          <StageSteps mode={mode} stage={stage} />
+          {uploading && (
+            <>
+              <progress className="upload-status__bar" max={100} value={progress.overallPercent} aria-label={real ? 'Tiến độ upload' : 'Tiến độ upload giả lập'} />
+              <p className="upload-status__muted">
+                {real ? 'Tiến độ upload' : 'Tiến độ giả lập (MOCK)'}: {progress.overallPercent}%
+                {progress.variant ? ` · đang gửi ${VARIANT_LABEL[progress.variant] ?? progress.variant}: ${progress.variantPercent}%` : ''}
+              </p>
+            </>
+          )}
+          {loading && (
+            <>
+              <div className="progress-indeterminate" aria-hidden="true" />
+              <p className="sr-only">Vui lòng chờ…</p>
+            </>
+          )}
+          {state.variants && (
+            <ul className="variant-list" aria-label="Kết quả xử lý các biến thể">
+              {Object.keys(VARIANT_LABEL).map((key) => {
+                // Chỉ biến thể ĐANG gửi được đánh dấu (dữ liệu tiến độ thật chỉ có biến thể hiện tại).
+                const active = uploading && progress.variant === key;
+                return (
+                  <li key={key} className={`variant-list__item${active ? ' variant-list__item--active' : ''}`}>
+                    <span className="variant-list__meta">
+                      {VARIANT_LABEL[key]}: {formatBytes(state.variants[key]?.bytes ?? 0)}
+                      {dims(state.variants[key])}
+                    </span>
+                    {active && <span className="variant-list__label">Đang gửi {progress.variantPercent}%</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {showCancel && (
+            <div className="upload-status__actions">
+              <button type="button" className="btn btn--ghost" onClick={onCancel}>
+                Hủy
+              </button>
+            </div>
+          )}
+          {state.imageId && (
+            <TechDetails>
+              <p className="upload-status__muted">
+                imageId (tạo một lần trước khi nén): <code>{state.imageId}</code>
+              </p>
+            </TechDetails>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Metric({ label, value, accent = false }) {
+  return (
+    <div className={`result-metric${accent ? ' result-metric--accent' : ''}`}>
+      <div className="result-metric__label">{label}</div>
+      <div className="result-metric__value">{value}</div>
     </div>
   );
 }
@@ -168,33 +222,47 @@ function ResultBlock({ result, onReset }) {
   return (
     <div className="upload-result" role="status">
       <h2 className="upload-result__title">
+        <Icon name="check" size={22} />
         Hoàn tất (MOCK) <MockBadge />
       </h2>
       <p className="mock-banner">
         Đây là kết quả GIẢ LẬP: không có ảnh nào được gửi lên Cloudinary và không có gì được ghi vào Firestore.
       </p>
-      <LocalPreview blob={blobs.thumbnail} />
-      <dl className="upload-result__list">
-        <Row label="imageId"><code>{imageId}</code></Row>
-        <Row label="Trạng thái">DONE (do Backend GIẢ LẬP xác nhận — không phải Backend thật)</Row>
-        <Row label="File gốc">{file.name} · {formatBytes(file.size)} · {processed.width}×{processed.height}</Row>
-        {Object.keys(VARIANT_LABEL).map((key) => (
-          <Row key={key} label={VARIANT_LABEL[key]}>
-            {formatBytes(blobs[key].size)} · URL giả: <code>{assets[key].secureUrl}</code> · public_id giả: <code>{assets[key].publicId}</code>
+      <div className="upload-result__layout">
+        <ImageComparison before={file} after={blobs.webp} beforeLabel="Gốc" afterLabel="WebP full" />
+        <div className="result-metrics">
+          <Metric label="Ảnh gốc" value={formatBytes(file.size)} />
+          <Metric label="Full WebP" value={formatBytes(blobs.webp.size)} />
+          <Metric label="Kích thước" value={`${processed.width}×${processed.height}`} />
+          <Metric label="Thời gian nén" value={`${processed.processingMs} ms`} />
+          <Metric label="Tiết kiệm (cục bộ, 3 biến thể)" value={saved ?? '—'} accent={Boolean(saved)} />
+        </div>
+      </div>
+      <TechDetails>
+        <dl className="upload-result__list">
+          <Row label="imageId"><code>{imageId}</code></Row>
+          <Row label="Trạng thái">DONE (do Backend GIẢ LẬP xác nhận — không phải Backend thật)</Row>
+          <Row label="File gốc">{file.name} · {formatBytes(file.size)} · {processed.width}×{processed.height}</Row>
+          {Object.keys(VARIANT_LABEL).map((key) => (
+            <Row key={key} label={VARIANT_LABEL[key]}>
+              {formatBytes(blobs[key].size)} · URL giả: <code>{assets[key].secureUrl}</code> · public_id giả: <code>{assets[key].publicId}</code>
+            </Row>
+          ))}
+          <Row label="Thời gian nén">{processed.processingMs} ms</Row>
+          <Row label="Tiết kiệm (tính cục bộ)">
+            {saved ?? '—'} <span className="upload-status__muted">(tổng 3 biến thể so với file gốc; không phải số của Backend)</span>
           </Row>
-        ))}
-        <Row label="Thời gian nén">{processed.processingMs} ms</Row>
-        <Row label="Tiết kiệm (tính cục bộ)">
-          {saved ?? '—'} <span className="upload-status__muted">(tổng 3 biến thể so với file gốc; không phải số của Backend)</span>
-        </Row>
-        <Row label="savedPercent từ Backend giả">
-          {confirm.savedPercent === null ? 'không có (Backend không trả)' : `${confirm.savedPercent}% (MOCK tính từ originalSize và processedSize)`}
-        </Row>
-      </dl>
-      <p className="upload-status__muted">Các URL ở trên chỉ là chuỗi giả lập, không tồn tại trên Cloudinary và không được mở.</p>
-      <button type="button" className="btn btn--primary" onClick={onReset}>
-        Tải ảnh khác
-      </button>
+          <Row label="savedPercent từ Backend giả">
+            {confirm.savedPercent === null ? 'không có (Backend không trả)' : `${confirm.savedPercent}% (MOCK tính từ originalSize và processedSize)`}
+          </Row>
+        </dl>
+        <p className="upload-status__muted">Các URL ở trên chỉ là chuỗi giả lập, không tồn tại trên Cloudinary và không được mở.</p>
+      </TechDetails>
+      <div className="upload-status__actions">
+        <button type="button" className="btn btn--primary" onClick={onReset}>
+          Tải ảnh khác
+        </button>
+      </div>
     </div>
   );
 }
@@ -207,21 +275,37 @@ function RealResultBlock({ result, onReset }) {
   return (
     <div className="upload-result" role="status">
       <h2 className="upload-result__title">
+        <Icon name="check" size={22} />
         Hoàn tất <RealBadge label="REAL" />
       </h2>
-      <LocalPreview blob={blobs.thumbnail} />
-      <dl className="upload-result__list">
-        <Row label="imageId"><code>{imageId}</code></Row>
-        <Row label="Trạng thái">DONE (Backend đã xác nhận)</Row>
-        <Row label="File gốc">{file.name} · {formatBytes(file.size)} · {processed.width}×{processed.height}</Row>
-        {Object.keys(VARIANT_LABEL).map((key) => (
-          <Row key={key} label={VARIANT_LABEL[key]}>
-            {formatBytes(blobs[key].size)} · URL: <code>{assets[key].secureUrl}</code> · public_id: <code>{assets[key].publicId}</code>
-          </Row>
-        ))}
-        <Row label="Thời gian nén">{processed.processingMs} ms</Row>
-        <Row label="savedPercent từ Backend">{confirm.savedPercent === null ? 'không có (Backend không trả)' : `${confirm.savedPercent}%`}</Row>
-      </dl>
+      <div className="upload-result__layout">
+        <ImageComparison before={file} after={blobs.webp} beforeLabel="Gốc" afterLabel="WebP full" />
+        <div className="result-metrics">
+          <Metric label="Ảnh gốc" value={formatBytes(file.size)} />
+          <Metric label="Full WebP" value={formatBytes(blobs.webp.size)} />
+          <Metric label="Kích thước" value={`${processed.width}×${processed.height}`} />
+          <Metric label="Thời gian nén" value={`${processed.processingMs} ms`} />
+          <Metric
+            label="Tiết kiệm (Backend)"
+            value={confirm.savedPercent === null ? '—' : `${confirm.savedPercent}%`}
+            accent={confirm.savedPercent !== null}
+          />
+        </div>
+      </div>
+      <TechDetails>
+        <dl className="upload-result__list">
+          <Row label="imageId"><code>{imageId}</code></Row>
+          <Row label="Trạng thái">DONE (Backend đã xác nhận)</Row>
+          <Row label="File gốc">{file.name} · {formatBytes(file.size)} · {processed.width}×{processed.height}</Row>
+          {Object.keys(VARIANT_LABEL).map((key) => (
+            <Row key={key} label={VARIANT_LABEL[key]}>
+              {formatBytes(blobs[key].size)} · URL: <code>{assets[key].secureUrl}</code> · public_id: <code>{assets[key].publicId}</code>
+            </Row>
+          ))}
+          <Row label="Thời gian nén">{processed.processingMs} ms</Row>
+          <Row label="savedPercent từ Backend">{confirm.savedPercent === null ? 'không có (Backend không trả)' : `${confirm.savedPercent}%`}</Row>
+        </dl>
+      </TechDetails>
       {existing.length > 0 && (
         <p className="upload-status__muted">
           Cloudinary báo biến thể {existing.join(', ')} đã tồn tại từ lần gửi trước (không phải upload mới); Backend vẫn đã xác minh ảnh.
@@ -257,6 +341,7 @@ function ErrorBlock({ error, mode, onRetry, onRestart, onReset }) {
   return (
     <div className="upload-status upload-status--error" role="alert">
       <p className="upload-status__title">
+        <Icon name="alert" size={20} />
         {title} <ModeBadge mode={mode} />
       </p>
       <p>{error.message}</p>

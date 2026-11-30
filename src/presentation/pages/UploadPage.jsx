@@ -8,6 +8,7 @@ import { useUploadFlow } from '../hooks/useUploadFlow';
 import { MockBadge } from '../components/common/MockBadge';
 import { RealBadge } from '../components/common/RealBadge';
 import { UploadFlowStatus } from '../components/upload/UploadFlowStatus';
+import { Icon } from '../components/common/Icon';
 
 // Trang Upload có BA chế độ do composition root quyết định (services.mode), không bao giờ tự đoán hay fallback:
 //   'mock'    — H4A: nén thật cục bộ; upload và confirm giả lập. Không gọi Cloudinary/FastAPI thật, không ghi Firestore. MẶC ĐỊNH.
@@ -103,7 +104,9 @@ export function UploadPage() {
             handleFiles(event.dataTransfer?.files);
           }}
         >
-          <div className="dropzone__icon" aria-hidden="true">⬆️</div>
+          <div className="dropzone__icon" aria-hidden="true">
+            <Icon name="upload" size={28} />
+          </div>
           <p className="dropzone__title">Kéo thả ảnh vào đây hoặc bấm để chọn</p>
           <p className="dropzone__hint">
             Định dạng {ALLOWED_EXTENSIONS_LABEL} · Tối đa {formatBytes(MAX_SIZE_BYTES)} mỗi ảnh
@@ -119,9 +122,11 @@ export function UploadPage() {
               event.target.value = ''; // cho phép chọn lại đúng file đó
             }}
           />
-          <button type="button" className="btn btn--primary" onClick={() => inputRef.current?.click()}>
+          <button type="button" className="btn btn--primary btn--lg" onClick={() => inputRef.current?.click()}>
+            <Icon name="image" size={18} />
             Chọn ảnh
           </button>
+          <p className="dropzone__hint">Mỗi lần tải lên 1 ảnh. Ảnh được nén thành 3 bản WebP trước khi gửi đi.</p>
         </div>
       )}
 

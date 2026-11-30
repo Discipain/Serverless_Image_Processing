@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useAuth } from '../hooks/useAuth';
 import { useImageList } from '../hooks/useImageList';
@@ -6,8 +7,10 @@ import { useImageDelete } from '../hooks/useImageDelete';
 import { useGalleryServices } from '../hooks/useGalleryServices';
 import { ROUTES } from '../constants/routes';
 import { PAGE_SIZE } from '../../domain/constants/imageRules';
-import { MOCK_SCENARIOS } from '../../services/mock/mockImageService';
-import { LoadingState } from '../components/common/LoadingState';
+import { MOCK_SCENARIOS, deleteImage as deleteMockImage } from '../../services/mock/mockImageService';
+import { ConfirmDialog } from '../components/common/ConfirmDialog';
+import { GallerySkeleton } from '../components/common/GallerySkeleton';
+import { Icon } from '../components/common/Icon';
 import { EmptyState } from '../components/common/EmptyState';
 import { ErrorState } from '../components/common/ErrorState';
 import { MockBadge } from '../components/common/MockBadge';
@@ -72,10 +75,14 @@ function MockGalleryPage({ missingProviderNotice = null }) {
   const [searchParams] = useSearchParams();
   const scenario = searchParams.get('mock') || MOCK_SCENARIOS.NORMAL;
   const { items, loading, error, reload } = useImageList(user?.uid, scenario);
+  const ownerId = user?.uid ?? null;
+  // Xóa trong MOCK: chỉ ảnh tải lên trong phiên (kho MOCK dùng chung). Xóa xong => tải lại danh sách từ CÙNG kho.
+  const removeMock = useCallback(({ imageId }) => deleteMockImage({ ownerId, imageId }), [ownerId]);
+  const deletion = useImageDelete({ deleteImage: ownerId ? removeMock : null, onRemoved: reload });
 
   let content;
   if (loading) {
-    content = <LoadingState message="Đang tải danh sách ảnh…" />;
+    content = <GallerySkeleton message="Đang tải danh sách ảnh…" />;
   } else if (error) {
     content = <ErrorState title="Không tải được thư viện" error={error} onRetry={reload} />;
   } else if (items.length === 0) {
@@ -90,7 +97,15 @@ function MockGalleryPage({ missingProviderNotice = null }) {
       </EmptyState>
     );
   } else {
-    content = <GalleryGrid images={items} />;
+    content = (
+      <GalleryGrid
+        images={items}
+        onDelete={deletion.enabled ? deletion.requestDelete : null}
+        deletingIds={deletion.deletingIds}
+        deleteErrors={deletion.errors}
+        canDelete={(image) => image.uploadedInSession === true}
+      />
+    );
   }
 
   return (
@@ -106,9 +121,15 @@ function MockGalleryPage({ missingProviderNotice = null }) {
               : `${items.length} ảnh · tối đa ${PAGE_SIZE} ảnh mới nhất mỗi lần tải.`}
           </p>
         </div>
-        <button type="button" className="btn btn--ghost" onClick={reload} disabled={loading}>
-          Làm mới
-        </button>
+        <div className="page-header__actions">
+          <button type="button" className="btn btn--ghost" onClick={reload} disabled={loading}>
+            Làm mới
+          </button>
+          <Link to={ROUTES.upload} className="btn btn--primary">
+            <Icon name="plus" size={18} />
+            Tải ảnh lên
+          </Link>
+        </div>
       </header>
 
       {missingProviderNotice && (
@@ -139,7 +160,28 @@ function MockGalleryPage({ missingProviderNotice = null }) {
         ))}
       </nav>
 
+      {deletion.enabled && deletion.notice && (
+        <p className={`notice notice--${deletion.notice.kind} toast`} role="status">
+          {deletion.notice.message}{' '}
+          <button type="button" className="notice__dismiss" onClick={deletion.dismissNotice} aria-label="Ẩn thông báo">
+            ×
+          </button>
+        </p>
+      )}
+
       {content}
+      {deletion.enabled && (
+        <ConfirmDialog
+          open={deletion.confirm !== null}
+          title="Xóa ảnh này?"
+          message={deletion.confirm ? `Ảnh “${deletion.confirm.name}” sẽ bị xóa khỏi kho MOCK của phiên này.` : ''}
+          confirmLabel="Xóa ảnh"
+          busyLabel="Đang xóa…"
+          busy={deletion.confirm ? deletion.deletingIds.includes(deletion.confirm.imageId) : false}
+          onConfirm={deletion.confirmDelete}
+          onCancel={deletion.cancel}
+        />
+      )}
     </section>
   );
 }
