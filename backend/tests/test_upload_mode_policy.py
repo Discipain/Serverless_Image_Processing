@@ -299,7 +299,8 @@ def test_http_requests_cannot_switch_legacy_on(client, fresh_store, repo_calls):
         conf = client.post(CONFIRM_URL, json={**full_payload(IMAGE_ID), "legacy": True, "mode": "legacy"}, **kwargs)
         assert conf.status_code == 503 and conf.json() == UNAVAILABLE
     paths = {route.path for route in client.app.routes}
-    assert not [p for p in paths if any(word in p.lower() for word in ("legacy", "compat", "test", "__ctl", "debug", "config", "admin"))]
+    # CONTRACT mục 8: /admin/stats là route ĐÃ THỐNG NHẤT (chỉ đọc, cần claim admin=true). Mọi route "điều khiển" khác vẫn bị cấm.
+    assert not [p for p in paths if p != "/admin/stats" and any(word in p.lower() for word in ("legacy", "compat", "test", "__ctl", "debug", "config", "admin"))]
     assert repo_calls == [] and settings.CLOUDINARY_CONFIRM_MODE == "disabled" and legacy_compat_provider() is None
     assert_nothing_stored(fresh_store)
 
@@ -597,7 +598,8 @@ def test_cors_policy_of_7b1_is_unchanged():
     kw = _cors_entry()
     assert kw["expose_headers"] == ["Retry-After"] and kw["allow_credentials"] is False
     assert kw["allow_origins"] == ["http://localhost:5173", "http://127.0.0.1:5173"] and "*" not in kw["allow_origins"]
-    assert kw["allow_methods"] == ["GET", "POST"] and kw["allow_headers"] == ["Authorization", "Content-Type"]
+    # CONTRACT mục 7.3: thêm DELETE cho DELETE /images/{imageId}; phần còn lại của chính sách 7B.1 giữ nguyên.
+    assert kw["allow_methods"] == ["GET", "POST", "DELETE"] and kw["allow_headers"] == ["Authorization", "Content-Type"]
 
 
 @pytest.mark.parametrize("origin", ["http://localhost:5173", "http://127.0.0.1:5173"])

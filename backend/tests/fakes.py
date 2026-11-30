@@ -104,6 +104,12 @@ class FakeWriteBatch:
     def update(self, ref: FakeDocumentRef, fields: dict[str, Any]) -> None:
         self._ops.append(("update", ref, fields))
 
+    def delete(self, ref: FakeDocumentRef) -> None:
+        self._ops.append(("delete", ref, {}))
+
+    def set(self, ref: FakeDocumentRef, data: dict[str, Any], merge: bool = False) -> None:
+        self._ops.append(("merge" if merge else "set", ref, data))
+
     def commit(self) -> None:
         self._db._tick("batch_commit")
         with self._db.lock:
@@ -114,11 +120,17 @@ class FakeWriteBatch:
                     if ref.id in ref._store or key in created:
                         raise AlreadyExists("document already exists")
                     created.add(key)
-                elif ref.id not in ref._store and key not in created:
+                elif kind == "update" and ref.id not in ref._store and key not in created:
                     raise NotFound("not found")
             for kind, ref, data in self._ops:  # bước 2: ghi
-                if kind == "create":
+                if kind in ("create", "set"):
                     ref._store[ref.id] = _resolve(data)
+                elif kind == "delete":
+                    ref._store.pop(ref.id, None)
+                elif kind == "merge":
+                    target = ref._store.setdefault(ref.id, {})
+                    for k, v in data.items():
+                        target[k] = _resolve(v)
                 else:
                     for k, v in data.items():
                         ref._store[ref.id][k] = _resolve(v)
