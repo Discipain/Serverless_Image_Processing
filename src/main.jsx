@@ -7,10 +7,12 @@ import { sessionMockImageStore } from './infrastructure/mock/mockImageStore';
 import { createUploadModeServices } from './app/createUploadModeServices';
 import { createGalleryServices } from './app/createGalleryServices';
 import { createAdminServices } from './app/createAdminServices';
+import { createEditorServices } from './app/createEditorServices';
 import { AuthProvider } from './presentation/contexts/AuthProvider';
 import { UploadServicesContext } from './presentation/contexts/UploadServicesContext';
 import { GalleryServicesContext } from './presentation/contexts/GalleryServicesContext';
 import { AdminServicesContext } from './presentation/contexts/AdminServicesContext';
+import { EditorServicesContext } from './presentation/contexts/EditorServicesContext';
 import App from './App';
 import './styles/index.css';
 
@@ -36,6 +38,9 @@ const uploadServices = createUploadModeServices({ authServices, createMockServic
 const galleryServices = createGalleryServices({ authServices });
 // Quản trị (CONTRACT mục 8): cùng chế độ với Gallery. MOCK tính từ kho MOCK dùng chung; REAL gọi GET /admin/stats (Backend trả 403 nếu không phải admin).
 const adminServices = createAdminServices({ authServices, mockStore: sessionMockImageStore });
+// Image Editor: mở ảnh đã lưu theo CÙNG chế độ với Gallery (REAL: GET /images/{id} + URL Cloudinary đúng cloud; MOCK: ảnh trong phiên).
+// Lưu bản chỉnh sửa dùng lại uploadServices (pipeline signed hiện có) — không có API mới.
+const editorServices = createEditorServices({ galleryServices });
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -44,7 +49,9 @@ createRoot(document.getElementById('root')).render(
         <UploadServicesContext.Provider value={uploadServices}>
           <GalleryServicesContext.Provider value={galleryServices}>
             <AdminServicesContext.Provider value={adminServices}>
-              <App />
+              <EditorServicesContext.Provider value={editorServices}>
+                <App />
+              </EditorServicesContext.Provider>
             </AdminServicesContext.Provider>
           </GalleryServicesContext.Provider>
         </UploadServicesContext.Provider>

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useInRouterContext } from 'react-router';
 import { ERROR_CODE } from '../../../application/errors';
 import { sumProcessedSize } from '../../../domain/models/image';
-import { ROUTES } from '../../constants/routes';
+import { ROUTES, editorPath } from '../../constants/routes';
 import { formatBytes, formatSavedPercent, remainingSeconds } from '../../utils/format';
 import { MockBadge } from '../common/MockBadge';
 import { Icon } from '../common/Icon';
@@ -214,6 +214,7 @@ function Metric({ label, value, accent = false }) {
 }
 
 function ResultBlock({ result, onReset }) {
+  const inRouter = useInRouterContext();
   const { file, processed, assets, confirm, imageId } = result;
   const blobs = processed.blobs;
   const total = sumProcessedSize({ thumbnail: blobs.thumbnail.size, medium: blobs.medium.size, webp: blobs.webp.size });
@@ -261,6 +262,11 @@ function ResultBlock({ result, onReset }) {
         <button type="button" className="btn btn--primary" onClick={onReset}>
           Tải ảnh khác
         </button>
+        {imageId && inRouter && (
+          <Link className="btn btn--ghost" to={editorPath(imageId)}>
+            Chỉnh sửa ảnh này
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -307,6 +313,11 @@ function RealResultBlock({ result, onReset }) {
         <Link className="btn btn--primary" to={ROUTES.gallery}>
           Xem thư viện ảnh
         </Link>
+        {result.imageId && (
+          <Link className="btn btn--ghost" to={editorPath(result.imageId)}>
+            Chỉnh sửa ảnh này
+          </Link>
+        )}
         <button type="button" className="btn btn--ghost" onClick={onReset}>
           Tải ảnh khác
         </button>

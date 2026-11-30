@@ -6,7 +6,8 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
   // Không lint thư mục build, thư viện và file thử nghiệm của thành viên khác.
-  globalIgnores(['dist', 'node_modules', 'test.html']),
+  // **/.venv: môi trường Python của Backend (backend/.venv theo SETUP_GUIDE) chứa JS của thư viện bên thứ ba.
+  globalIgnores(['dist', 'node_modules', 'test.html', '**/.venv']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [

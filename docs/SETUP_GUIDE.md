@@ -148,6 +148,15 @@ Lệnh (`scripts/dev-fullstack.mjs`, chạy được trên Windows, macOS và Li
 - Trên Windows, nếu chạy qua `cmd.exe` và sau Ctrl+C thấy câu hỏi `Terminate batch job (Y/N)?`, hãy trả lời `Y`.
   Lúc đó hai server đã dừng rồi; câu hỏi này là của `npm`.
 
+### Image Editor
+
+Image Editor **không cần cấu hình thêm**:
+- Mở ảnh đã lưu dùng chung cấu hình với Thư viện (`VITE_GALLERY_MODE`) và `VITE_CLOUDINARY_CLOUD_NAME`.
+- Lưu bản chỉnh sửa dùng chung cấu hình với Tải ảnh lên (`VITE_UPLOAD_MODE`).
+
+Editor chỉ mở được ảnh có URL `https://res.cloudinary.com/<VITE_CLOUDINARY_CLOUD_NAME>/...`. Cloud name ở Frontend vì vậy phải trùng với Backend; lệnh `npm run dev:fullstack` đã kiểm tra điều này.
+Ảnh được tải trực tiếp từ Cloudinary bằng CORS. Cloudinary mặc định đã cho phép CORS, nên không cần proxy và không gửi token sang Cloudinary.
+
 ## 7. Chuyển MOCK / REAL
 
 | Muốn | Cách làm |
@@ -188,5 +197,7 @@ Backend chỉ chấp nhận `admin` là boolean `true`. Giao diện đọc claim
 | Trang hiện "Lỗi cấu hình" | thiếu biến bắt buộc, `VITE_API_BASE_URL` không phải localhost, hoặc đang chạy bản build thay vì `npm run dev` |
 | `Port 5173 is already in use` / `Cổng 8000 (5173) đang bị tiến trình khác dùng` | một Backend hoặc Vite cũ còn chạy. Hãy tắt nó (`Get-NetTCPConnection -LocalPort 5173` để xem PID), vì chạy ở cổng khác sẽ bị CORS chặn |
 | `dev:fullstack` báo "Chưa có môi trường Python cho Backend" | tạo `backend/.venv` theo mục 1, hoặc đặt `BACKEND_PYTHON` trỏ tới venv đã có |
+| Editor báo "không thuộc kho ảnh đã cấu hình" | `VITE_CLOUDINARY_CLOUD_NAME` khác cloud của ảnh đã lưu. Hãy dùng cùng cloud với Backend |
+| Editor báo lỗi mạng/CORS khi mở ảnh đã lưu | mạng chặn `res.cloudinary.com`, hoặc ảnh đã bị xóa trên Cloudinary. Thử lại hoặc kiểm tra ảnh trong thư viện |
 | `dev:fullstack` báo lệch Firebase project hoặc cloud name | `.env.local` (hoặc `.env.<mode>.local`) và `backend/.env` đang trỏ tới hai môi trường khác nhau. Hãy dùng cùng một bộ |
 | 10 test Backend fail về `CLOUDINARY_CONFIRM_MODE` | pytest đọc `backend/.env` đang bật `signed`. Chạy `CLOUDINARY_CONFIRM_MODE=disabled CLOUDINARY_SIGNED_UPLOAD_ENABLED=false python -m pytest tests` |

@@ -37,13 +37,21 @@ export function UploadPage() {
 
   return (
     <section aria-labelledby="upload-title">
-      <header className="page-header">
-        <h1 id="upload-title">
-          Tải ảnh lên {mode === 'mock' ? <MockBadge /> : null}
-        </h1>
-        <p className="page-header__text">
-          Tải lên và tối ưu hình ảnh của bạn một cách nhanh chóng.
-        </p>
+      <header className="page-header page-header--row">
+        <div>
+          <h1 id="upload-title">
+            Tải ảnh lên {mode === 'mock' ? <MockBadge /> : null}
+          </h1>
+          <p className="page-header__text">
+            Tải lên và tối ưu hình ảnh của bạn một cách nhanh chóng.
+          </p>
+        </div>
+        <div className="page-header__actions">
+          <Link to={ROUTES.editor} className="btn btn--ghost">
+            <Icon name="edit" size={18} />
+            Chỉnh sửa ảnh
+          </Link>
+        </div>
       </header>
 
       {mode === 'mock' && (

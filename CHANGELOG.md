@@ -1,5 +1,21 @@
 # Changelog
 
+## [Chưa phát hành] — nhánh `feat/image-editor`
+
+### Image Editor
+- Route `/editor` (mở ảnh từ máy) và `/editor/:imageId` (mở ảnh đã lưu). Trang được tải theo nhu cầu (lazy) và nằm trong ProtectedRoute.
+- Lối vào: mục "Chỉnh sửa ảnh" trên sidebar; nút trên trang Upload, thẻ Gallery và trang Chi tiết.
+- Xử lý pixel thật: crop (tự do và theo tỷ lệ), xoay, lật, resize có khóa tỷ lệ, 7 điều chỉnh, 7 bộ lọc.
+- Điều khiển: Undo/Redo (giới hạn số bước và bộ nhớ), đặt lại, zoom, vừa màn hình, so sánh Trước/Sau, cảnh báo khi chưa lưu.
+- Lưu bản chỉnh sửa thành ảnh **mới** qua pipeline signed hiện có (authorize → upload có chữ ký → confirm). Không thêm API, field hay thay đổi CONTRACT.
+- Tải xuống JPG/PNG/WebP có chọn chất lượng và tên file; JPG được tô nền trắng cho vùng trong suốt. Gallery và trang Chi tiết tải file bằng Blob.
+- Mở ảnh đã lưu chỉ từ URL Backend trả về, thuộc đúng Cloudinary cloud đã cấu hình. Token Firebase không bao giờ được gửi sang Cloudinary.
+- Không thêm dependency. ESLint bỏ qua `**/.venv`.
+
+### Kiểm thử
+- `tests/smoke/editor-smoke.mjs`: 187 check, gồm hồi quy cho các lỗi tìm thấy khi review.
+- E2E REAL trên Firebase/Cloudinary test cá nhân (Chrome headless): 33/33. Chi tiết trong báo cáo bàn giao.
+
 ## [RC1] — 2026-11-30
 
 Bản phát hành thử nghiệm đầu tiên để cả nhóm kiểm thử. Nhánh: `release/rc1-clean` (Frontend `feat/web` + Backend `feat/backend-integration-fix`).

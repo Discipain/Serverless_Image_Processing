@@ -11,9 +11,10 @@ import { GalleryGrid } from './GalleryGrid';
  * Giao diện Gallery chế độ REAL (thuần trình bày: nhận state từ useGalleryList).
  * Không có nhãn MOCK, không có thanh kịch bản MOCK. Lỗi (kể cả 503) luôn hiện thành lỗi, không bao giờ thành "Chưa có ảnh".
  * `deletion` (tùy chọn): state + hành động của useImageDelete. Có và `enabled` => mỗi thẻ có nút Xóa, kèm hộp thoại xác nhận.
- * @param {{list: object, onReload: () => void, onLoadMore: () => void, deletion?: object|null}} props
+ * `tools` (tùy chọn): nút Chỉnh sửa / Tải xuống trên từng thẻ.
+ * @param {{list: object, onReload: () => void, onLoadMore: () => void, deletion?: object|null, tools?: object|null}} props
  */
-export function RealGalleryView({ list, onReload, onLoadMore, deletion = null }) {
+export function RealGalleryView({ list, onReload, onLoadMore, deletion = null, tools = null }) {
   const { status, items, hasMore, loadingMore, error, loadMoreError } = list;
   const canDelete = deletion?.enabled === true;
   const confirm = canDelete ? deletion.confirm : null;
@@ -42,9 +43,10 @@ export function RealGalleryView({ list, onReload, onLoadMore, deletion = null })
             onDelete={deletion.requestDelete}
             deletingIds={deletion.deletingIds}
             deleteErrors={deletion.errors}
+            tools={tools}
           />
         ) : (
-          <GalleryGrid images={items} />
+          <GalleryGrid images={items} tools={tools} />
         )}
         <div className="gallery-more">
           {loadMoreError && (

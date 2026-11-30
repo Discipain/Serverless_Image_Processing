@@ -5,7 +5,8 @@ import { useGalleryServices } from '../hooks/useGalleryServices';
 import { useImageDetail } from '../hooks/useImageDetail';
 import { useImageDelete } from '../hooks/useImageDelete';
 import { useImageList } from '../hooks/useImageList';
-import { ROUTES } from '../constants/routes';
+import { ROUTES, editorPath } from '../constants/routes';
+import { useSavedImageDownload } from '../hooks/useSavedImageDownload';
 import { ERROR_CODE } from '../../application/errors';
 import { MOCK_SCENARIOS, deleteImage as deleteMockImage } from '../../services/mock/mockImageService';
 import { formatBytes, formatDateTime } from '../utils/format';
@@ -141,6 +142,7 @@ function RealImageDetail({ services, imageId }) {
     <>
       <DetailView
         model={model}
+        image={detail.image}
         actions={
           canDelete && (
             <button
@@ -242,6 +244,7 @@ export function MockImageDetailBody({ image }) {
     <>
       <DetailView
         model={model}
+        image={image}
         badge={<MockBadge />}
         actions={
           canDelete && (
@@ -287,7 +290,9 @@ export function MockImageDetailBody({ image }) {
   );
 }
 
-function DetailView({ model, badge, actions = null, alert = null }) {
+function DetailView({ model, image, badge, actions = null, alert = null }) {
+  const tools = useSavedImageDownload();
+  const openable = tools.enabled && tools.canOpen(image);
   const available = VARIANTS.filter((v) => model.variants[v.key]);
   const defaultKey = model.variants.medium ? 'medium' : (available[0]?.key ?? null);
   const [selected, setSelected] = useState(defaultKey);
@@ -324,10 +329,33 @@ function DetailView({ model, badge, actions = null, alert = null }) {
               Mở ảnh {selectedMeta?.label}
             </a>
           )}
+          {openable && (
+            <>
+              <Link to={editorPath(model.imageId)} className="btn btn--ghost">
+                <Icon name="edit" size={18} />
+                Chỉnh sửa ảnh
+              </Link>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => tools.download({ imageId: model.imageId, name: model.name, variant: selected ?? 'webp' })}
+                disabled={tools.busyId !== null}
+                aria-busy={tools.busyId ? 'true' : undefined}
+              >
+                <Icon name="download" size={18} />
+                {tools.busyId ? 'Đang tải…' : 'Tải xuống'}
+              </button>
+            </>
+          )}
           {actions}
         </div>
       </header>
       {alert}
+      {tools.error && (
+        <p className="notice notice--error" role="alert">
+          {tools.error.message}
+        </p>
+      )}
 
       <div className="detail">
         <div className="card detail__viewer">

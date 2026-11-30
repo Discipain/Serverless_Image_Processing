@@ -5,7 +5,7 @@ import { formatBytes, formatDateTime } from '../../utils/format';
 import { StatusBadge } from './StatusBadge';
 import { localPreviewUrl, safePreviewUrl, shouldShowPreview, toCardModel } from './galleryCardModel';
 import { Icon } from '../common/Icon';
-import { imageDetailPath } from '../../constants/routes';
+import { imageDetailPath, editorPath } from '../../constants/routes';
 
 // Màu nền placeholder cố định theo imageId (MOCK chưa có ảnh thật để hiển thị).
 // Nhân với "góc vàng" (~137.5°) để hai id gần giống nhau vẫn ra màu khác xa nhau.
@@ -64,8 +64,9 @@ function MockThumb({ model }) {
 /**
  * `image`: model MOCK cũ (có originalPath) hoặc GalleryImage từ Backend.
  * `onDelete` (tùy chọn, chỉ Gallery REAL truyền): có thì hiện nút Xóa; `deleting` vô hiệu hóa nút; `deleteError` = { message, retryable }.
+ * `tools` (tùy chọn): { canOpen(image), onDownload(image), busyId, error } — nút Chỉnh sửa / Tải xuống cho ảnh có bản lưu trữ.
  */
-export function ImageCard({ image, onDelete = null, deleting = false, deleteError = null }) {
+export function ImageCard({ image, onDelete = null, deleting = false, deleteError = null, tools = null }) {
   const model = toCardModel(image);
   const detailPath = imageDetailPath(model.imageId);
   // Ngoài Router (vd render độc lập) thì không có link chi tiết thay vì lỗi.
@@ -136,6 +137,28 @@ export function ImageCard({ image, onDelete = null, deleting = false, deleteErro
             <Link to={detailPath} className="btn btn--ghost btn--sm" aria-label={`Xem chi tiết ảnh ${model.name}`}>
               Xem chi tiết
             </Link>
+          )}
+          {linked && tools?.canOpen(image) && (
+            <>
+              <Link to={editorPath(model.imageId)} className="btn btn--ghost btn--sm" aria-label={`Chỉnh sửa ảnh ${model.name}`}>
+                Chỉnh sửa
+              </Link>
+              <button
+                type="button"
+                className="btn btn--ghost btn--sm"
+                onClick={() => tools.onDownload(image)}
+                disabled={tools.busyId !== null}
+                aria-busy={tools.busyId === model.imageId ? 'true' : undefined}
+                aria-label={`Tải xuống ảnh ${model.name}`}
+              >
+                {tools.busyId === model.imageId ? 'Đang tải…' : 'Tải xuống'}
+              </button>
+              {tools.error?.imageId === model.imageId && (
+                <p className="image-card__error" role="alert">
+                  {tools.error.message}
+                </p>
+              )}
+            </>
           )}
           {onDelete && (
             <>

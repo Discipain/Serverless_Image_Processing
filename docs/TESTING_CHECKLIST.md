@@ -10,7 +10,7 @@ Thông tin ghi kèm: tên người test · ngày · nhánh/commit (`git log -1 -
 - [ ] `npm ci` chạy thành công
 - [ ] `npm run lint` không có lỗi
 - [ ] `npm run build` thành công
-- [ ] 13 smoke suite: `node tests/smoke/<suite>.mjs .` (trừ `h4b4-harness.mjs`), tất cả `FAILED: 0`
+- [ ] 14 smoke suite: `node tests/smoke/<suite>.mjs .` (trừ `h4b4-harness.mjs`, có `editor-smoke.mjs`), tất cả `FAILED: 0`
 - [ ] `node tests/smoke/repo-hygiene-smoke.mjs .` đạt
 - [ ] Backend: `python -m pytest tests` (thư mục `backend/`) đạt toàn bộ
 - [ ] Tích hợp offline: `python backend/tests/offline_server.py --port 8765`, rồi `node tests/integration/fe-be-offline.mjs . http://127.0.0.1:8765` đạt
@@ -53,6 +53,30 @@ Chuẩn bị 2 tài khoản Google test (A và B) và 1 tài khoản admin. Dùn
 - [ ] Upload một ảnh → nén thật, kết quả có nhãn MOCK
 - [ ] Thư viện MOCK: thanh "Thử trạng thái MOCK" chuyển được Bình thường / Rỗng / Lỗi
 - [ ] Xóa ảnh vừa tải trong phiên → ảnh biến mất
+- [ ] Image Editor ở MOCK: có nhãn `MOCK`; Lưu tạo ảnh mới trong phiên; ảnh mẫu (không có file thật) không mở được trong Editor
+
+## E. Image Editor
+
+| # | Bước | Kỳ vọng | Đạt |
+|---|---|---|---|
+| E1 | Sidebar → Chỉnh sửa ảnh → chọn JPG/PNG/WebP từ máy | Ảnh hiện giữa màn hình, thanh trên có tên và kích thước | [ ] |
+| E2 | Chọn file sai định dạng hoặc > 10 MB | Báo lỗi, không mở Editor | [ ] |
+| E3 | Thư viện → thẻ ảnh → **Chỉnh sửa** | Mở `/editor/{id}` với đúng ảnh (bản full, không phải thumbnail) | [ ] |
+| E4 | Cắt tự do, rồi lần lượt các tỷ lệ 1:1, 4:3, 16:9, 9:16 → Áp dụng | Kích thước trên thanh trên đổi đúng tỷ lệ | [ ] |
+| E5 | Xoay trái/phải, lật ngang/dọc | Ảnh đổi đúng hướng; xoay thì đổi rộng ↔ cao | [ ] |
+| E6 | Kích thước: nhập chiều rộng khi đang khóa tỷ lệ | Chiều cao tự tính theo tỷ lệ; Áp dụng đổi kích thước | [ ] |
+| E7 | Kéo từng thanh trượt trong 7 điều chỉnh | Ảnh xem trước đổi ngay | [ ] |
+| E8 | Chọn lần lượt 7 bộ lọc | Ảnh nhỏ minh họa và ảnh chính đổi theo | [ ] |
+| E9 | Hoàn tác / Làm lại (nút và Ctrl+Z / Ctrl+Y), Đặt lại tất cả | Quay về đúng các bước trước đó | [ ] |
+| E10 | Phóng to, thu nhỏ, Vừa màn hình, Trước / Sau | Hoạt động; Trước hiển thị ảnh gốc | [ ] |
+| E11 | Đã chỉnh sửa, chưa lưu → bấm mục khác trên sidebar / tải lại trang | Hỏi xác nhận trước khi rời trang | [ ] |
+| E12 | Tải xuống → JPG, PNG, WebP; đổi chất lượng và tên file | Hiện kích thước và dung lượng; file mở được, giống ảnh đang sửa | [ ] |
+| E13 | Lưu ảnh | Nút bị khóa khi đang lưu, có tiến độ; báo "Đã lưu bản chỉnh sửa mới" | [ ] |
+| E14 | Thư viện sau khi lưu | Có thêm ảnh `...-edited.webp`; ảnh nguồn vẫn còn, không bị đổi | [ ] |
+| E15 | Bấm "Mở bản đã lưu" | Mở lại bản chỉnh sửa để sửa tiếp | [ ] |
+| E16 | Thẻ Thư viện / trang Chi tiết → Tải xuống | Tải về file `.webp` (không chỉ mở tab mới) | [ ] |
+| E17 | Tài khoản B mở `/editor/{id của A}` | Báo không có quyền, không hiện ảnh | [ ] |
+| E18 | Kiểm tra Desktop, Laptop, Tablet (≤1023px) và Mobile (≤640px) | Bố cục không vỡ; trên mobile thanh công cụ thành hàng ngang | [ ] |
 
 ## Mẫu báo lỗi
 

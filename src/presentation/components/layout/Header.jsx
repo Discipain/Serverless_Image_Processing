@@ -11,6 +11,7 @@ const NAV_ITEMS = [
   { to: ROUTES.dashboard, label: 'Tổng quan', icon: 'dashboard' },
   { to: ROUTES.upload, label: 'Tải ảnh lên', icon: 'upload' },
   { to: ROUTES.gallery, label: 'Thư viện', icon: 'gallery' },
+  { to: ROUTES.editor, label: 'Chỉnh sửa ảnh', icon: 'edit' },
 ];
 
 // Mục "Quản trị" CHỈ hiện khi tài khoản có custom claim admin=true (AuthProvider đọc claim). Ẩn link chỉ là tiện ích giao diện:
@@ -54,7 +55,7 @@ export function Header() {
       <nav className="sidebar__nav" aria-label="Điều hướng chính">
         <p className="sidebar__section-label">Ứng dụng</p>
         {NAV_ITEMS.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to !== ROUTES.gallery} className={navClass}>
+          <NavLink key={item.to} to={item.to} end={item.to !== ROUTES.gallery && item.to !== ROUTES.editor} className={navClass}>
             <Icon name={item.icon} />
             <span className="tip-label">{item.label}</span>
           </NavLink>
