@@ -52,12 +52,28 @@ Chi tiết ở [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) mục 6.
 
 > REAL chỉ bật khi Frontend chạy dev server (`npm run dev` hoặc `npm run dev:fullstack`) với Backend ở `localhost`. Bản `npm run build` luôn ở MOCK hoặc báo lỗi cấu hình.
 
+## Image Editor (chỉnh sửa ảnh)
+
+Mở mục **Chỉnh sửa ảnh** trên sidebar, hoặc bấm nút **Chỉnh sửa** ở trang Tải ảnh lên, trên thẻ Thư viện hay ở trang Chi tiết ảnh.
+
+- `/editor`: chọn ảnh từ máy. `/editor/:imageId`: mở ảnh đã lưu (bản WebP đầy đủ trên Cloudinary).
+- **Công cụ:**
+  - Cắt (tự do, 1:1, 4:3, 16:9, 9:16), xoay 90°, lật ngang hoặc dọc, đổi kích thước theo pixel (có khóa tỷ lệ).
+  - 7 điều chỉnh: độ sáng, tương phản, bão hòa, phơi sáng, độ sắc nét, nhiệt độ màu, làm mờ.
+  - 7 bộ lọc.
+  - Hoàn tác / Làm lại (Ctrl+Z / Ctrl+Y), đặt lại tất cả, phóng to / thu nhỏ, vừa màn hình, so sánh Trước / Sau.
+- Mọi chỉnh sửa xử lý **pixel thật** trên trình duyệt (Canvas). Ảnh xem trước được thu nhỏ để chạy nhanh, nhưng ảnh xuất luôn đủ độ phân giải.
+- **Lưu ảnh:** tạo một **ảnh mới**, với `imageId` mới và tên dạng `ten-anh-edited.webp`, qua đúng luồng upload có chữ ký hiện có. Ảnh nguồn **không** bị ghi đè hay xóa.
+- **Tải xuống:** tải kết quả đang chỉnh sửa về máy dưới dạng JPG, PNG hoặc WebP (chọn được chất lượng và tên file), kể cả khi chưa lưu. Thư viện và trang Chi tiết cũng có nút Tải xuống.
+- Rời trang khi chưa lưu sẽ được hỏi xác nhận.
+- URL ảnh Cloudinary là URL **công khai**: ai có link đều xem được ảnh. Upload có chữ ký chỉ bảo vệ việc **ghi** ảnh.
+
 ## Kiểm thử
 
 | Lệnh | Ý nghĩa |
 |---|---|
 | `npm run lint` · `npm run build` | Frontend |
-| `node tests/smoke/<suite>.mjs .` | 13 smoke suite Frontend (không cần cloud) |
+| `node tests/smoke/<suite>.mjs .` | 14 smoke suite Frontend, gồm `editor-smoke.mjs` của Image Editor (không cần cloud) |
 | `cd backend && python -m pytest tests` | Backend (auth, Firestore, Cloudinary đều giả) |
 | `python backend/tests/offline_server.py --port 8765` + `node tests/integration/fe-be-offline.mjs . http://127.0.0.1:8765` | Tích hợp FE↔BE qua HTTP, không cloud |
 
