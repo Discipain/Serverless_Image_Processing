@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:fullstack": "node scripts/dev-fullstack.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint ."

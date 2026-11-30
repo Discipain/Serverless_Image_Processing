@@ -84,7 +84,7 @@ Nếu sai định dạng, Backend **không khởi động**. Khi chạy Frontend
 
 ```bash
 cd backend
-python -m pytest tests                      # phải xanh trước khi chạy thật (xem mục 8 nếu có test fail)
+python -m pytest tests                      # phải xanh trước khi chạy thật (xem mục 9 nếu có test fail)
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -112,7 +112,43 @@ npm run dev -- --force          # --force xóa cache của Vite sau khi đổi .
 **Giữ nhiều bộ cấu hình song song:** đặt bộ thứ hai vào `.env.<mode>.local` (ví dụ `.env.e2e.local`) rồi chạy
 `npm run dev -- --mode e2e --force`. File theo mode sẽ ghi đè `.env.local` mà không cần sửa `.env.local`.
 
-## 6. Chuyển MOCK / REAL
+## 6. Chạy Fullstack bằng một lệnh
+
+Sau khi làm xong mục 4 (venv + `backend/.env`) và mục 5 (`.env.local`), chạy từ thư mục gốc repo:
+
+```bash
+npm run dev:fullstack                  # Backend :8000 + Frontend :5173, Frontend đọc .env.local
+npm run dev:fullstack -- --mode e2e    # Frontend đọc .env.e2e.local (bộ cấu hình riêng, ví dụ project test)
+npm run dev:fullstack -- --check       # chỉ kiểm tra, không khởi động server
+npm run dev:fullstack -- --self-test   # khởi động, kiểm tra hai server phản hồi rồi tự dừng
+```
+
+Lệnh (`scripts/dev-fullstack.mjs`, chạy được trên Windows, macOS và Linux) làm theo thứ tự:
+
+1. **Kiểm tra dependencies**: Node.js, `node_modules` (`npm ci`), thư mục `backend/`, Python trong `backend/.venv` có đủ thư viện.
+   Nếu venv ở chỗ khác, đặt biến `BACKEND_PYTHON` trỏ tới `python.exe` của venv đó.
+2. **Kiểm tra Backend**: đọc cấu hình bằng chính `app.config` của Backend (`backend/.env` cùng biến môi trường), rồi kiểm tra:
+   - `IMAGE_STORE=firestore`;
+   - credentials Firebase Admin: file tồn tại, là service-account, đúng `FIREBASE_PROJECT_ID`, nằm ngoài repo;
+   - signed upload đã bật, có Cloudinary API key/secret;
+   - CORS có `http://localhost:5173`.
+3. **Kiểm tra Frontend**: đọc `.env*` theo đúng thứ tự ưu tiên của Vite, rồi kiểm tra:
+   - đủ `VITE_FIREBASE_*` bắt buộc;
+   - ba biến `VITE_*_MODE` đều là `real`;
+   - `VITE_API_BASE_URL=http://localhost:8000`;
+   - Firebase project và cloud name **trùng** với Backend.
+4. **Kiểm tra cổng** 8000 và 5173 còn trống.
+5. **Khởi động** Backend, chờ `/openapi.json` sẵn sàng, rồi khởi động Frontend. Log của hai bên có tiền tố `[BE]`/`[FE]`.
+
+- Bất kỳ bước kiểm tra nào lỗi: lệnh in danh sách lỗi kèm cách sửa, **không khởi động server nào** và **không chuyển sang MOCK**.
+  Muốn chạy MOCK, dùng `npm run dev`.
+- Giá trị bí mật (API secret, private key) không bao giờ được in ra.
+- **Dừng**: nhấn **Ctrl+C**, cả hai server cùng dừng (trên Windows, script dừng cả cây tiến trình).
+  Nếu một server tự dừng bất ngờ, server còn lại cũng bị dừng theo.
+- Trên Windows, nếu chạy qua `cmd.exe` và sau Ctrl+C thấy câu hỏi `Terminate batch job (Y/N)?`, hãy trả lời `Y`.
+  Lúc đó hai server đã dừng rồi; câu hỏi này là của `npm`.
+
+## 7. Chuyển MOCK / REAL
 
 | Muốn | Cách làm |
 |---|---|
@@ -122,7 +158,7 @@ npm run dev -- --force          # --force xóa cache của Vite sau khi đổi .
 
 Ứng dụng **không bao giờ tự chuyển** từ REAL sang MOCK. Cấu hình thiếu hoặc sai sẽ hiện **lỗi cấu hình**. Sau khi đổi `.env*`, phải dừng rồi chạy lại `npm run dev`.
 
-## 7. Cấp quyền Admin
+## 8. Cấp quyền Admin
 
 Chỉ người giữ service-account của project mới cấp được quyền này. Chạy trên máy của người đó, và **không commit script**:
 
@@ -137,7 +173,7 @@ auth.set_custom_user_claims("<uid>", {"admin": True})   # uid: Firebase Console 
 Claim chỉ có hiệu lực ở token mới. Trong ứng dụng, bấm **"Kiểm tra lại quyền"** hoặc đăng xuất rồi đăng nhập lại.
 Backend chỉ chấp nhận `admin` là boolean `true`. Giao diện đọc claim chỉ để ẩn hoặc hiện menu.
 
-## 8. Lỗi cấu hình thường gặp
+## 9. Lỗi cấu hình thường gặp
 
 | Hiện tượng | Nguyên nhân / cách xử lý |
 |---|---|
@@ -150,5 +186,7 @@ Backend chỉ chấp nhận `admin` là boolean `true`. Giao diện đọc claim
 | Gallery lỗi ngay sau khi tạo project | index Firestore đang build. Chờ vài phút hoặc kiểm tra lại bước deploy indexes |
 | `/admin` báo không có quyền dù đã cấp | token cũ. Bấm "Kiểm tra lại quyền" hoặc đăng nhập lại |
 | Trang hiện "Lỗi cấu hình" | thiếu biến bắt buộc, `VITE_API_BASE_URL` không phải localhost, hoặc đang chạy bản build thay vì `npm run dev` |
-| `Port 5173 is already in use` | một Vite cũ còn chạy. Hãy tắt nó, vì chạy ở cổng khác sẽ bị CORS chặn |
+| `Port 5173 is already in use` / `Cổng 8000 (5173) đang bị tiến trình khác dùng` | một Backend hoặc Vite cũ còn chạy. Hãy tắt nó (`Get-NetTCPConnection -LocalPort 5173` để xem PID), vì chạy ở cổng khác sẽ bị CORS chặn |
+| `dev:fullstack` báo "Chưa có môi trường Python cho Backend" | tạo `backend/.venv` theo mục 1, hoặc đặt `BACKEND_PYTHON` trỏ tới venv đã có |
+| `dev:fullstack` báo lệch Firebase project hoặc cloud name | `.env.local` (hoặc `.env.<mode>.local`) và `backend/.env` đang trỏ tới hai môi trường khác nhau. Hãy dùng cùng một bộ |
 | 10 test Backend fail về `CLOUDINARY_CONFIRM_MODE` | pytest đọc `backend/.env` đang bật `signed`. Chạy `CLOUDINARY_CONFIRM_MODE=disabled CLOUDINARY_SIGNED_UPLOAD_ENABLED=false python -m pytest tests` |

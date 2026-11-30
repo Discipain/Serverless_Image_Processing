@@ -37,10 +37,20 @@ Không có `.env.local` thì ứng dụng chạy ở chế độ **MOCK**: đăn
 REAL cần Firebase project, Cloudinary và Backend chạy cục bộ. Làm theo [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md):
 
 1. Cấu hình Firebase (Google Auth, Firestore, Web App) và deploy rules + indexes.
-2. Cấu hình Backend `backend/.env` (Python 3.12) rồi chạy `uvicorn app.main:app --port 8000`.
-3. Cấu hình Frontend `.env.local` với `VITE_*_MODE=real` rồi chạy `npm run dev`.
+2. Tạo `backend/.venv` (Python 3.12) và cấu hình `backend/.env`.
+3. Cấu hình Frontend `.env.local` với `VITE_*_MODE=real`.
+4. Khởi động cả hai bằng **một lệnh**:
 
-> REAL chỉ bật khi chạy `npm run dev` với Backend ở `localhost`. Bản `npm run build` luôn ở MOCK hoặc báo lỗi cấu hình.
+```bash
+npm run dev:fullstack                  # Backend :8000 + Frontend :5173, đọc .env.local
+npm run dev:fullstack -- --mode e2e    # dùng .env.e2e.local thay cho .env.local
+npm run dev:fullstack -- --check       # chỉ kiểm tra cấu hình, không khởi động
+```
+
+Lệnh này kiểm tra dependencies, credentials và cấu hình hai bên. Nếu thiếu hoặc sai, lệnh báo lỗi rõ ràng và **không** tự chuyển sang MOCK. Nhấn **Ctrl+C** để dừng cả hai server.
+Chi tiết ở [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) mục 6.
+
+> REAL chỉ bật khi Frontend chạy dev server (`npm run dev` hoặc `npm run dev:fullstack`) với Backend ở `localhost`. Bản `npm run build` luôn ở MOCK hoặc báo lỗi cấu hình.
 
 ## Kiểm thử
 
