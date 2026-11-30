@@ -2564,3 +2564,81 @@ code {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Quản trị: phân bố trạng thái (GET /admin/stats) ---------- */
+.admin-status {
+  margin-top: var(--space-6);
+}
+.admin-status__success {
+  color: var(--color-success-text);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.admin-status__empty {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+.admin-status__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+.admin-status__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+  font-size: 0.9375rem;
+}
+.admin-status__label strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.admin-status__percent {
+  min-width: 4.5ch;
+  text-align: right;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.admin-status__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong);
+  flex: none;
+}
+.admin-status__bar {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-muted);
+  overflow: hidden;
+}
+.admin-status__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-border-strong);
+  transition: width var(--duration-slow) var(--ease);
+}
+.admin-status__dot--done,
+.admin-status__fill--done {
+  background: var(--color-success);
+}
+.admin-status__dot--failed,
+.admin-status__fill--failed {
+  background: var(--color-error);
+}
+.admin-status__dot--pending,
+.admin-status__fill--pending,
+.admin-status__dot--processing,
+.admin-status__fill--processing {
+  background: var(--color-warning);
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-status__fill {
+    transition: none;
+  }
+}

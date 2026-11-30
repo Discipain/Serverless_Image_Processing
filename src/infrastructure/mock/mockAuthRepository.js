@@ -23,12 +23,15 @@ function defaultSessionStorage() {
  * @param {number} [options.latencyMs=500]  độ trễ của signInWithGoogle (giữ như đăng nhập MOCK hiện tại)
  * @param {{getItem: Function, setItem: Function, removeItem: Function}|null} [options.storage]  nơi giữ phiên
  * @param {{uid: string, displayName: string, email: string}} [options.user]
+ * @param {boolean} [options.isAdmin=true]  claim admin GIẢ LẬP của người dùng MOCK (để xem trang Quản trị với dữ liệu MOCK).
+ *   Chỉ ảnh hưởng giao diện MOCK; không có token, không có Backend thật nào tin vào giá trị này.
  * @returns {import('../../application/ports.js').AuthRepository}
  */
 export function createMockAuthRepository({
   latencyMs = 500,
   storage = defaultSessionStorage(),
   user = MOCK_USER,
+  isAdmin = true,
 } = {}) {
   const listeners = new Set();
 
@@ -82,6 +85,14 @@ export function createMockAuthRepository({
         'Đang ở chế độ MOCK: không có Firebase ID token thật. Hãy cấu hình Firebase (.env.local) và đăng nhập Google.',
         { mock: true },
       );
+    },
+
+    // Claim GIẢ LẬP (không có token). Chưa đăng nhập -> UNAUTHENTICATED giống Firebase.
+    async getIdTokenClaims() {
+      if (!current) {
+        throw new AppError(ERROR_CODE.UNAUTHENTICATED, 'Chưa đăng nhập (MOCK).', { mock: true });
+      }
+      return isAdmin === true ? { admin: true, mock: true } : { mock: true };
     },
 
     onAuthChanged(onChange) {

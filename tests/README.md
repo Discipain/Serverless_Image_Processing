@@ -8,7 +8,8 @@ tests/
   manual/   cloudinary-check.html, cloudinaryCheck.js     (kiểm thử thủ công H2)
   smoke/    smoke.mjs (H1), h2-smoke.mjs, h3a-smoke.mjs, h4a-smoke.mjs, int3a-gallery-smoke.mjs, int3b-gallery-ui-smoke.mjs,
             int3c1-provider-smoke.mjs, h4b4-signed-upload-smoke.mjs (+ h4b4-harness.mjs: Backend/Cloudinary/auth GIẢ dùng chung), h4b5-upload-mode-smoke.mjs,
-            int4-delete-smoke.mjs
+            int4-delete-smoke.mjs, upload-gallery-sync-smoke.mjs, admin-stats-smoke.mjs, repo-hygiene-smoke.mjs
+  integration/ fe-be-offline.mjs   (FE <-> BE qua HTTP thật, Backend offline: backend/tests/offline_server.py)
 ```
 
 ## manual/ — trang kiểm thử thủ công H2 (Cloudinary)
@@ -27,7 +28,7 @@ test là chuỗi giả. Không gọi Cloudinary, Backend hay Firebase thật.
 
 | Script | Phạm vi | Kết quả mong đợi |
 |---|---|---|
-| `smoke.mjs` | H1: Auth (Firebase/MOCK), Header, Login | `PASSED: 47`, `FAILED: 0` |
+| `smoke.mjs` | H1: Auth (Firebase/MOCK), Header (không có công cụ sao chép ID token), Login | `PASSED: 47`, `FAILED: 0` |
 | `h2-smoke.mjs` | H2: Cloudinary uploader, upload 3 biến thể | `PASSED: 85`, `FAILED: 0` |
 | `h3a-smoke.mjs` | H3A: Backend client, payload confirm, MOCK Backend | `PASSED: 244`, `FAILED: 0` |
 | `h4a-smoke.mjs` | H4A: luồng upload Hybrid bằng MOCK | `PASSED: 141`, `FAILED: 0` |
@@ -38,6 +39,8 @@ test là chuỗi giả. Không gọi Cloudinary, Backend hay Firebase thật.
 | `h4b5-upload-mode-smoke.mjs` | H4B-5: chọn MOCK/REAL theo `VITE_UPLOAD_MODE` (bảng điều kiện), thiếu Provider, `uploadFlowController` (single-flight, retry thủ công, Retry-After, bắt đầu lại, hủy, đổi UID/đăng xuất/đăng nhập lại, response muộn), giao diện (SSR), Gallery không bị ảnh hưởng, không rò chữ ký/token | `PASSED: 280`, `FAILED: 0` |
 | `int4-delete-smoke.mjs` | INT-4: xóa ảnh `DELETE /images/{imageId}` (CONTRACT signed mục 7): request (Bearer, không body/uid, 401 làm mới token 1 lần), bảng lỗi 400/401/403/404/503/mạng, MOCK Backend, hộp thoại xác nhận + single-flight + response muộn (`imageDeleteController`), gỡ ảnh khỏi lưới không reload (`removeItem`), giao diện (SSR) | `PASSED: 111`, `FAILED: 0` |
 | `upload-gallery-sync-smoke.mjs` | Regression MOCK Upload → Gallery: ảnh upload DONE vào kho dùng chung (`sessionMockImageStore`) đúng chủ sở hữu, xuất hiện trong Gallery, xem chi tiết, Dashboard tính từ cùng nguồn, xóa (chỉ ảnh tải lên trong phiên) cập nhật lại; ảnh xem trước từ blob đã nén (object URL), giải phóng khi xóa / `clearUploads`; lỗi confirm/không owner => không ghi; nối dây trong `main.jsx`; giao diện SSR: thẻ MOCK tải lên render `<img src="blob:…">` + nhãn MOCK, REAL không bao giờ nhận `blob:`; Light Mode (không có `prefers-color-scheme: dark`, có `<meta name="color-scheme" content="light">`); render THẬT `MockImageDetailBody` (3 phiên bản từ blob, ảnh mẫu không preview, deep link/F5), `ErrorBoundary` bọc trang, cổng ESLint `no-undef` | `PASSED: 60`, `FAILED: 0` |
+| `admin-stats-smoke.mjs` | Admin Dashboard (CONTRACT mục 0.2 + 8): đọc custom claim `admin` (chỉ đúng boolean `true`; Firebase `getIdTokenResult`, MOCK, cấu hình lỗi), máy trạng thái quyền của AuthProvider (bỏ kết quả của uid khác/lượt cũ), mapper `/admin/stats` fail-closed, client `GET /admin/stats?window=24h` (Bearer, không uid, 401 làm mới token 1 lần, 403/404/400/5xx/mạng/JSON sai/hủy, không rò token), MOCK cùng công thức Backend (24h, mọi chủ sở hữu, avg/p95 nearest-rank, savedPercent theo tổng dung lượng), composition MOCK/REAL/invalid, giao diện SSR (AdminRoute, sidebar, trang thống kê mọi trạng thái), đã bỏ công cụ sao chép ID token | `PASSED: 120`, `FAILED: 0` |
+| `repo-hygiene-smoke.mjs` | Vệ sinh repo (chỉ đọc, dùng `git`): `.gitignore` chặn `.env*`, credentials/service-account/client secret/OAuth token/PEM; không file credentials nào được theo dõi; không file nào chứa private key/refresh token/client secret. Chạy được trên repo Backend: `node <repo FE>/tests/smoke/repo-hygiene-smoke.mjs .` | `PASSED: 20`, `FAILED: 0` |
 
 `int3a-gallery-smoke.mjs` dùng "Backend giả" mô phỏng ngữ nghĩa Backend thật (uid từ token, cursor mờ, JSON dạng Firestore) và
 **chặn mọi fetch/XHR toàn cục** (đếm = 0 là điều kiện đạt). Bản thân nó KHÔNG chứng minh tích hợp với Backend thật.
@@ -92,3 +95,10 @@ Tham số cuối `.` là thư mục gốc dự án. Mã thoát 0 và dòng `FAIL
   Khi chưa đặt, script in một dòng `NOTE:` nói rõ mới chỉ kiểm theo cấu trúc.
 - `h4a-smoke.mjs` đọc `tests/manual/cloudinaryCheck.js` để xác nhận trang kiểm thử không tự upload; đừng đổi tên file này
   mà không sửa script.
+
+## integration/ — FE <-> BE qua HTTP thật, OFFLINE
+
+`fe-be-offline.mjs` gọi CHÍNH app FastAPI (nhánh `feat/backend-integration-fix`) chạy bằng `backend/tests/offline_server.py` (auth giả, kho RAM,
+Cloudinary key/secret rỗng, chỉ 127.0.0.1) bằng composition root + backendClient thật của Frontend: `/admin/stats` (admin/không admin/token sai/
+window lạ), Gallery (`GET /images`, `GET /images/{id}`, 403/404), DELETE (403/404/503 không gọi cloud), CORS preflight, API đã retire (410).
+Kết quả mong đợi `PASSED: 26`, `FAILED: 0`. **Không phải E2E thật** (không Google login/Firestore/Cloudinary) — xem `docs/REAL_MODE_E2E.md`.

@@ -99,6 +99,29 @@ export function createFirebaseAuthRepository({ auth, sdk = {} } = {}) {
     },
 
     /**
+     * Custom claims của ID token hiện tại (getIdTokenResult). CHỈ trả object claims, không trả token. Không log.
+     * Chưa đăng nhập -> UNAUTHENTICATED. Lỗi SDK được map (thường là NETWORK).
+     */
+    async getIdTokenClaims(forceRefresh = false) {
+      const user = auth.currentUser;
+      if (!user) {
+        throw new AdapterError(
+          ERROR_CODE.UNAUTHENTICATED,
+          'Chưa đăng nhập nên không đọc được quyền của tài khoản.',
+          { service: 'auth', operation: 'getIdTokenClaims' },
+        );
+      }
+      let result;
+      try {
+        result = await user.getIdTokenResult(forceRefresh === true);
+      } catch (error) {
+        throw mapFirebaseError(error, { service: 'auth', operation: 'getIdTokenClaims' });
+      }
+      const claims = result?.claims;
+      return claims && typeof claims === 'object' ? { ...claims } : {};
+    },
+
+    /**
      * Theo dõi trạng thái đăng nhập: onChange(user|null) khi đã biết trạng thái, và mỗi lần đổi.
      * `onError` là THAM SỐ TÙY CHỌN (Application truyền từ H1): lỗi của listener được map và
      * chuyển cho nó. Nếu không có `onError`, lỗi KHÔNG bị biến thành "đã đăng xuất" (trạng thái giữ nguyên) —

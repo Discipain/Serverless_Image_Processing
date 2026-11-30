@@ -29,6 +29,10 @@ export function createUnavailableAuthRepository({ message, missing = [] }) {
       throw fail();
     },
 
+    async getIdTokenClaims() {
+      throw fail();
+    },
+
     onAuthChanged(onChange, onError) {
       let active = true;
       // Báo bất đồng bộ (giống Firebase): chưa có người dùng, kèm lỗi cấu hình.

@@ -36,6 +36,10 @@
  *   KHÔNG được ghi log, lưu vào storage hay đưa vào URL. `forceRefresh = true` ép làm mới token.
  *   Chưa đăng nhập -> reject Error `code: 'UNAUTHENTICATED'`. Adapter MOCK KHÔNG có token thật: reject
  *   `code: 'UNAUTHENTICATED'` với `details.mock = true` (không bao giờ tạo token giả). Lỗi mạng: 'NETWORK'.
+ * @property {(forceRefresh?: boolean) => Promise<Record<string, unknown>>} getIdTokenClaims
+ *   Custom claims trong ID token của người dùng đang đăng nhập (Firebase: `getIdTokenResult().claims`). Chỉ dùng để
+ *   QUYẾT ĐỊNH GIAO DIỆN (vd hiện mục Quản trị); quyền thật do Backend kiểm tra lại (CONTRACT mục 0.2, 403).
+ *   Claim mới cấp chỉ có trong token mới => `forceRefresh = true`. Chưa đăng nhập -> 'UNAUTHENTICATED'.
  */
 
 /**

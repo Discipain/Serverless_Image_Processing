@@ -11,8 +11,11 @@ import { createContext } from 'react';
  *   authError: Error | null, // lỗi của listener xác thực (đã map, có `code`)
  *   login: () => Promise<user>,   // reject Error có `code` (CANCELLED, POPUP_BLOCKED, NETWORK, CONFIG, ...)
  *   logout: () => Promise<void>,
- *   getIdToken: (options?: { forceRefresh?: boolean }) => Promise<string>,
- *     // Firebase ID token THẬT, chỉ khi người dùng chủ động yêu cầu; MOCK/chưa đăng nhập -> reject.
+ *   adminStatus: 'signed-out' | 'checking' | 'granted' | 'denied' | 'error',  // custom claim admin (chỉ để điều hướng giao diện)
+ *   isAdmin: boolean,        // adminStatus === 'granted'
+ *   adminError: Error | null,
+ *   refreshAdminAccess: () => void,  // ép làm mới token rồi đọc lại claim admin
+ *   // KHÔNG có ID token trong context: token chỉ đi từ use case xác thực vào header Authorization của Backend client.
  * }
  */
 export const AuthContext = createContext(null);

@@ -15,6 +15,7 @@ import { createConfirmCloudinaryUpload } from '../application/usecases/confirmCl
 import { createListGalleryImages } from '../application/usecases/listGalleryImages';
 import { createGetGalleryImage } from '../application/usecases/getGalleryImage';
 import { createDeleteGalleryImage } from '../application/usecases/deleteGalleryImage';
+import { createGetAdminStats } from '../application/usecases/getAdminStats';
 
 /**
  * @param {Object} [options]  (ứng dụng gọi không đối số chỉ cho chế độ mock; real cần getIdToken)
@@ -52,6 +53,8 @@ export function createBackendServices({
       getGalleryImage: createGetGalleryImage({ backendApi }),
       // DELETE /images/{imageId} (CONTRACT signed mục 7).
       deleteGalleryImage: createDeleteGalleryImage({ backendApi }),
+      // GET /admin/stats (CONTRACT mục 8): chỉ admin (Backend trả 403 nếu không có claim admin=true).
+      getAdminStats: createGetAdminStats({ backendApi }),
     }),
   });
 }
