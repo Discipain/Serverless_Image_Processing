@@ -5,6 +5,7 @@ import { useImageList } from '../hooks/useImageList';
 import { useGalleryList } from '../hooks/useGalleryList';
 import { useImageDelete } from '../hooks/useImageDelete';
 import { useGalleryServices } from '../hooks/useGalleryServices';
+import { useGalleryImageTools } from '../hooks/useSavedImageDownload';
 import { ROUTES } from '../constants/routes';
 import { PAGE_SIZE } from '../../domain/constants/imageRules';
 import { MOCK_SCENARIOS, deleteImage as deleteMockImage } from '../../services/mock/mockImageService';
@@ -59,6 +60,7 @@ function RealGalleryPage({ services }) {
     deleteImage: ownerId ? (services.deleteImage ?? null) : null,
     onRemoved: list.removeItem,
   });
+  const tools = useGalleryImageTools();
 
   if (authIsMock) {
     return (
@@ -67,7 +69,7 @@ function RealGalleryPage({ services }) {
       />
     );
   }
-  return <RealGalleryView list={list} onReload={list.reload} onLoadMore={list.loadMore} deletion={deletion} />;
+  return <RealGalleryView list={list} onReload={list.reload} onLoadMore={list.loadMore} deletion={deletion} tools={tools} />;
 }
 
 function MockGalleryPage({ missingProviderNotice = null }) {
@@ -79,6 +81,7 @@ function MockGalleryPage({ missingProviderNotice = null }) {
   // Xóa trong MOCK: chỉ ảnh tải lên trong phiên (kho MOCK dùng chung). Xóa xong => tải lại danh sách từ CÙNG kho.
   const removeMock = useCallback(({ imageId }) => deleteMockImage({ ownerId, imageId }), [ownerId]);
   const deletion = useImageDelete({ deleteImage: ownerId ? removeMock : null, onRemoved: reload });
+  const tools = useGalleryImageTools();
 
   let content;
   if (loading) {
@@ -104,6 +107,7 @@ function MockGalleryPage({ missingProviderNotice = null }) {
         deletingIds={deletion.deletingIds}
         deleteErrors={deletion.errors}
         canDelete={(image) => image.uploadedInSession === true}
+        tools={tools}
       />
     );
   }

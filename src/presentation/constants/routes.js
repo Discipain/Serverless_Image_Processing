@@ -7,7 +7,11 @@ export const ROUTES = {
   gallery: '/gallery',
   profile: '/profile',
   admin: '/admin',
+  editor: '/editor',
 };
 
 /** Đường dẫn trang chi tiết một ảnh. imageId được encode để không thoát khỏi đoạn đường dẫn. */
 export const imageDetailPath = (imageId) => `${ROUTES.gallery}/${encodeURIComponent(imageId)}`;
+
+/** Trang chỉnh sửa một ảnh đã lưu. */
+export const editorPath = (imageId) => `${ROUTES.editor}/${encodeURIComponent(imageId)}`;

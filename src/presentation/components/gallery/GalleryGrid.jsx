@@ -7,8 +7,9 @@ const ALWAYS = () => true;
 /**
  * `onDelete` (tùy chọn): chỉ Gallery REAL truyền để hiện nút Xóa trên từng thẻ. `deletingIds`: imageId đang xóa;
  * `deleteErrors`: imageId -> { message, retryable }. Không truyền => giống hệt trước (Gallery MOCK không có nút Xóa).
+ * `tools` (tùy chọn): nút Chỉnh sửa / Tải xuống (xem ImageCard).
  */
-export function GalleryGrid({ images, onDelete = null, deletingIds = NO_IDS, deleteErrors = NO_ERRORS, canDelete = ALWAYS }) {
+export function GalleryGrid({ images, onDelete = null, deletingIds = NO_IDS, deleteErrors = NO_ERRORS, canDelete = ALWAYS, tools = null }) {
   return (
     <ul className="gallery-grid">
       {images.map((image) => (
@@ -18,6 +19,7 @@ export function GalleryGrid({ images, onDelete = null, deletingIds = NO_IDS, del
             onDelete={onDelete && canDelete(image) ? onDelete : null}
             deleting={deletingIds.includes(image.imageId)}
             deleteError={deleteErrors[image.imageId] ?? null}
+            tools={tools}
           />
         </li>
       ))}
