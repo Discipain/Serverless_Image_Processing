@@ -6,9 +6,11 @@ import { createUploadServices as createMockUploadServices } from './app/createUp
 import { sessionMockImageStore } from './infrastructure/mock/mockImageStore';
 import { createUploadModeServices } from './app/createUploadModeServices';
 import { createGalleryServices } from './app/createGalleryServices';
+import { createAdminServices } from './app/createAdminServices';
 import { AuthProvider } from './presentation/contexts/AuthProvider';
 import { UploadServicesContext } from './presentation/contexts/UploadServicesContext';
 import { GalleryServicesContext } from './presentation/contexts/GalleryServicesContext';
+import { AdminServicesContext } from './presentation/contexts/AdminServicesContext';
 import App from './App';
 import './styles/index.css';
 
@@ -32,6 +34,8 @@ const uploadServices = createUploadModeServices({ authServices, createMockServic
 // Gallery (INT-3B): MẶC ĐỊNH MOCK. Chỉ REAL khi VITE_GALLERY_MODE=real VÀ Backend localhost + development + Firebase Auth thật
 // (xem createGalleryServices.js). Cấu hình REAL sai => hiện lỗi cấu hình, không fallback MOCK. Không gọi mạng khi khởi tạo.
 const galleryServices = createGalleryServices({ authServices });
+// Quản trị (CONTRACT mục 8): cùng chế độ với Gallery. MOCK tính từ kho MOCK dùng chung; REAL gọi GET /admin/stats (Backend trả 403 nếu không phải admin).
+const adminServices = createAdminServices({ authServices, mockStore: sessionMockImageStore });
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -39,7 +43,9 @@ createRoot(document.getElementById('root')).render(
       <AuthProvider services={authServices}>
         <UploadServicesContext.Provider value={uploadServices}>
           <GalleryServicesContext.Provider value={galleryServices}>
-            <App />
+            <AdminServicesContext.Provider value={adminServices}>
+              <App />
+            </AdminServicesContext.Provider>
           </GalleryServicesContext.Provider>
         </UploadServicesContext.Provider>
       </AuthProvider>

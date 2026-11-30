@@ -16,6 +16,7 @@ import {
   firebaseClientState,
 } from '../infrastructure/authAdapters';
 import {
+  createCheckAdminAccess,
   createGetIdToken,
   createLoginWithGoogle,
   createLogout,
@@ -87,6 +88,8 @@ export function createAuthServices({
       loginWithGoogle: createLoginWithGoogle({ authRepository }),
       logout: createLogout({ authRepository }),
       getIdToken: createGetIdToken({ authRepository }),
+      // CONTRACT mục 0.2/8: đọc custom claim admin để bảo vệ route /admin ở client (Backend vẫn là nơi quyết định, 403).
+      checkAdminAccess: createCheckAdminAccess({ authRepository }),
     }),
   });
 }

@@ -32,6 +32,11 @@ export function createMockImageStore({ seed = [] } = {}) {
     list(ownerId) {
       return [...docs.values()].filter((doc) => doc.ownerId === ownerId).sort((a, b) => b.createdAt - a.createdAt);
     },
+    /** Ảnh của MỌI chủ sở hữu tạo từ thời điểm `since` (Date) trở đi — chỉ cho thống kê quản trị MOCK (giống index createdAt). */
+    listCreatedSince(since) {
+      const from = since instanceof Date ? since.getTime() : Number.NaN;
+      return [...docs.values()].filter((doc) => doc.createdAt instanceof Date && doc.createdAt.getTime() >= from);
+    },
     /** Ảnh theo id, chỉ khi thuộc đúng chủ sở hữu; ngược lại null. */
     get(ownerId, imageId) {
       const doc = docs.get(imageId);

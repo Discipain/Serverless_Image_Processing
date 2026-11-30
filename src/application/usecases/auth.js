@@ -48,6 +48,19 @@ export function createObserveAuthState({ authRepository }) {
 }
 
 /**
+ * Người dùng hiện tại có custom claim `admin === true` không (CONTRACT mục 0.2). Chỉ chấp nhận đúng boolean true
+ * ("true", 1... đều là KHÔNG). Kết quả chỉ để điều hướng giao diện; Backend vẫn tự kiểm tra và trả 403 nếu không phải admin.
+ * `forceRefresh` lấy token mới (claim vừa được cấp/thu hồi chỉ có hiệu lực ở token mới).
+ */
+export function createCheckAdminAccess({ authRepository }) {
+  return async function checkAdminAccess({ forceRefresh = false } = {}) {
+    if (typeof authRepository.getIdTokenClaims !== 'function') return false;
+    const claims = await authRepository.getIdTokenClaims(forceRefresh === true);
+    return claims !== null && typeof claims === 'object' && claims.admin === true;
+  };
+}
+
+/**
  * Lấy Firebase ID token THẬT của người dùng hiện tại (để dán vào Postman khi kiểm thử Backend).
  * Chỉ gọi khi người dùng chủ động yêu cầu. Token trả về cho nơi gọi; use case này KHÔNG log, KHÔNG lưu.
  * Chưa đăng nhập / đang ở MOCK: adapter reject (UNAUTHENTICATED) — không bao giờ trả token giả.

@@ -13,7 +13,8 @@ const NAV_ITEMS = [
   { to: ROUTES.gallery, label: 'Thư viện', icon: 'gallery' },
 ];
 
-// Admin Dashboard KHÔNG có ở đây: client chưa có API /admin/stats và chưa đọc được custom claim admin (xem docs/redesign).
+// Mục "Quản trị" CHỈ hiện khi tài khoản có custom claim admin=true (AuthProvider đọc claim). Ẩn link chỉ là tiện ích giao diện:
+// route /admin vẫn được AdminRoute chặn và Backend vẫn trả 403 cho người không phải admin.
 
 const navClass = ({ isActive }) => `nav-link${isActive ? ' nav-link--active' : ''}`;
 
@@ -22,7 +23,7 @@ const navClass = ({ isActive }) => `nav-link${isActive ? ' nav-link--active' : '
  * Desktop: rộng 248px có nhãn. < 1280px: thanh icon 76px, nhãn thành tooltip (vẫn là tên truy cập của link).
  */
 export function Header() {
-  const { user, isMock, logout } = useAuth();
+  const { user, isMock, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState(null);
@@ -65,6 +66,17 @@ export function Header() {
           <Icon name="user" />
           <span className="tip-label">Hồ sơ</span>
         </NavLink>
+        {isAdmin && (
+          <>
+            <p className="sidebar__section-label" style={{ marginTop: 16 }}>
+              Quản trị
+            </p>
+            <NavLink to={ROUTES.admin} className={navClass}>
+              <Icon name="shield" />
+              <span className="tip-label">Thống kê hệ thống</span>
+            </NavLink>
+          </>
+        )}
       </nav>
 
       {user && (

@@ -255,13 +255,14 @@ await withServer({}, async (s) => {
 
   const realUser = { uid: 'REAL-UID-123', displayName: 'Nguyễn A', email: 'a@example.com' };
   html = strip(render({ user: realUser }, React.createElement(Header)));
-  check('Header/firebase -> UID, menu Tài khoản, nút Sao chép UID + ID token (bật)',
-    html.includes('REAL-UID-123') && html.includes('Tài khoản') && html.includes('Sao chép UID') && html.includes('Sao chép ID token') && !html.includes('MOCK'));
+  // Yêu cầu hoàn thiện: bỏ hẳn công cụ debug "Sao chép ID token" (token không bao giờ ra giao diện/clipboard).
+  check('Header/firebase -> UID, menu Tài khoản, nút Sao chép UID; KHÔNG có công cụ sao chép ID token',
+    html.includes('REAL-UID-123') && html.includes('Tài khoản') && html.includes('Sao chép UID') && !html.includes('ID token') && !html.includes('MOCK'));
   check('Header không in token', !html.includes('TEST-TOKEN'));
 
   html = strip(render({ user: { uid: 'mock-uid-001', displayName: 'M', email: 'm@x' }, isMock: true, mode: 'mock' }, React.createElement(Header)));
-  check('Header/mock -> MOCK badge + ghi rõ không có token thật + nút token bị vô hiệu',
-    html.includes('MOCK') && html.includes('không có Firebase ID token thật') && /Sao chép ID token<\/button>/.test(html) && /<button[^>]*disabled[^>]*>Sao chép ID token/.test(html));
+  check('Header/mock -> MOCK badge, KHÔNG có công cụ sao chép ID token',
+    html.includes('MOCK') && html.includes('Sao chép UID') && !html.includes('ID token'));
 
   html = strip(render({ initializing: true }, React.createElement(ProtectedRoute), '/gallery'));
   check('ProtectedRoute/initializing -> loading, không chuyển hướng', html.includes('Đang kiểm tra đăng nhập'));

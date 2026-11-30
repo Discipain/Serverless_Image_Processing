@@ -6,6 +6,7 @@ export const ROUTES = {
   upload: '/upload',
   gallery: '/gallery',
   profile: '/profile',
+  admin: '/admin',
 };
 
 /** Đường dẫn trang chi tiết một ảnh. imageId được encode để không thoát khỏi đoạn đường dẫn. */

@@ -64,7 +64,7 @@ export function ProfilePage() {
         <div className="card card--padded">
           <h2 className="profile__section-title">Định danh</h2>
           <div className="account" style={{ display: 'grid', gap: 8, maxWidth: 360 }}>
-            <AccountDetails showIdentity={false} showTokenTool={false} />
+            <AccountDetails showIdentity={false} />
           </div>
         </div>
 

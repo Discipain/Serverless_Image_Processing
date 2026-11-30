@@ -26,10 +26,17 @@ import {
   extractDetail,
 } from './backendErrors';
 import { buildImagePath, buildListPath, mapGalleryDetail, mapGalleryPage, parseJsonBody } from './galleryMapper';
+import { buildAdminStatsPath, mapAdminStats } from './adminStatsMapper';
 
 export const DEFAULT_TIMEOUT_MS = 30_000;
 const GALLERY_ERROR_SUBJECT = 'yêu cầu tải ảnh'; // thông báo 400 (limit/cursor/imageId sai)
 const DELETE_ERROR_SUBJECT = 'yêu cầu xóa ảnh'; // thông báo 400 của DELETE (vd "Unsupported provider")
+// /admin/stats: 403 = tài khoản không có claim admin=true (CONTRACT mục 0.2); 404 = Backend đang chạy chưa có API này.
+const ADMIN_STATS_ERRORS = Object.freeze({
+  subject: 'yêu cầu thống kê',
+  forbiddenText: 'Tài khoản này không có quyền quản trị',
+  notFoundText: 'Backend đang chạy chưa có API thống kê quản trị /admin/stats',
+});
 export const CONFIRM_PATH = '/images/cloudinary/confirm';
 export const AUTHORIZE_PATH = '/images/cloudinary/authorize';
 const MAX_RETRY_AFTER_SECONDS = 24 * 3600;
@@ -275,6 +282,23 @@ export function createBackendClient({ baseUrl, getIdToken, fetchImpl, timeoutMs 
       if (status >= 200 && status < 300) return Object.freeze({ imageId, deleted: true, isMock: false });
       throw errorFromHttp(status, extractDetail(text), { subject: DELETE_ERROR_SUBJECT });
     },
+
+    // GET /admin/stats?window=24h (CONTRACT mục 8). Chỉ gửi `window`; quyền admin Backend đọc từ custom claim của token.
+    // 403 => không phải admin. KHÔNG tự retry (ngoài lần làm mới token 401 dùng chung của request()).
+    async getAdminStats(window = '24h', { signal } = {}) {
+      const path = buildAdminStatsPath(window); // window lạ => BAD_REQUEST TRƯỚC khi gọi mạng
+      const { status, text } = await request({ method: 'GET', path, signal });
+      if (status >= 200 && status < 300) {
+        let body;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          throw backendError(ERROR_CODE.UNKNOWN, KIND.INVALID_RESPONSE, 'Backend trả về thống kê quản trị không phải JSON.', { retryable: false });
+        }
+        return mapAdminStats(body, window);
+      }
+      throw errorFromHttp(status, extractDetail(text), ADMIN_STATS_ERRORS);
+    },
   };
 }
 
@@ -298,6 +322,9 @@ export function createUnavailableBackendApi({ message, missing = [] }) {
       throw backendError(ERROR_CODE.CONFIG, KIND.CONFIG, message, { missing, unavailable: true });
     },
     async deleteImage() {
+      throw backendError(ERROR_CODE.CONFIG, KIND.CONFIG, message, { missing, unavailable: true });
+    },
+    async getAdminStats() {
       throw backendError(ERROR_CODE.CONFIG, KIND.CONFIG, message, { missing, unavailable: true });
     },
   };
