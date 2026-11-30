@@ -147,3 +147,18 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# ---- Bí mật / credentials: TUYỆT ĐỐI KHÔNG commit (kiểm tra bởi backend/tests/test_repo_hygiene.py) ----
+credentials/
+**/credentials/
+*adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+client_secret*.json
+*oauth_tokens*.json
+*pkce_verifiers*.json
+*.pem
+*.key
+*.p12
+*.pfx
+backend/data/

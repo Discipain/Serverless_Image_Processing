@@ -19,7 +19,13 @@ pip install -r requirements.txt
 ```powershell
 python -m pytest tests
 ```
-Test dùng token giả, kho RAM và Firestore giả; không có kết nối ra ngoài.
+Test dùng token giả, kho RAM và Firestore giả; không có kết nối ra ngoài. `tests/test_repo_hygiene.py` chặn credentials bị commit lại.
+
+### Tích hợp Frontend <-> Backend OFFLINE (HTTP thật, không cloud)
+```powershell
+python tests/offline_server.py --port 8765    # app thật + auth giả (offline-user-<uid> / offline-admin-<uid>) + kho RAM, chỉ 127.0.0.1
+```
+Rồi ở repo Frontend: `node tests/integration/fe-be-offline.mjs . http://127.0.0.1:8765`. Không phải E2E thật (không Google login/Firestore/Cloudinary).
 
 ## Chạy cục bộ
 ```powershell
