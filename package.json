@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "build:deploy": "node scripts/deploy.mjs build",
     "deploy:check": "node scripts/deploy.mjs check",
-    "deploy:hosting": "node scripts/deploy.mjs hosting"
+    "deploy:hosting": "node scripts/deploy.mjs hosting",
+    "verify:production": "node tests/e2e/production-runtime-probe.mjs"
   },
   "dependencies": {
     "browser-image-compression": "^2.0.2",

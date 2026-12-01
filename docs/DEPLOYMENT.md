@@ -199,6 +199,19 @@ npm run deploy:hosting -- --project <PROJECT_ID>     # firebase deploy --only ho
 
 Sau khi deploy, link gửi cho nhóm là **`https://<PROJECT_ID>.web.app`**.
 
+**Nghiệm thu runtime (bắt buộc sau mỗi lần deploy):**
+
+```bash
+npm run verify:production -- --dist dist
+```
+
+Script mở site bằng Chrome headless và xác nhận các điều kiện sau:
+- Auth chạy `firebase`.
+- Upload, Gallery, Admin, Editor chạy `real`, không có lỗi cấu hình.
+- Bundle đang chạy trùng sha256 với `dist/`.
+
+Nếu script báo *"website phục vụ bundle KHÔNG có trong dist/"* thì đã có người deploy một bản khác đè lên. **Chỉ một người phụ trách deploy Hosting.** Nếu tự build, chỉ build từ code đã sửa (`release/rc1-clean` từ `69020e8`, hoặc `feat/production-deployment`) bằng `npm run build:deploy`. Không build bằng `npm run build` từ nhánh cũ.
+
 > `.env.production.local` chỉ áp dụng cho bản build. `npm run dev` và `npm run dev:fullstack` vẫn dùng `.env.local` và Backend localhost như cũ.
 
 ---

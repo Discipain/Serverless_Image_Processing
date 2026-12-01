@@ -10,6 +10,7 @@ tests/
             int3c1-provider-smoke.mjs, h4b4-signed-upload-smoke.mjs (+ h4b4-harness.mjs: Backend/Cloudinary/auth GIẢ dùng chung), h4b5-upload-mode-smoke.mjs,
             int4-delete-smoke.mjs, upload-gallery-sync-smoke.mjs, admin-stats-smoke.mjs, deploy-smoke.mjs, repo-hygiene-smoke.mjs
   integration/ fe-be-offline.mjs   (FE <-> BE qua HTTP thật, Backend offline: backend/tests/offline_server.py)
+  e2e/      production-runtime-probe.mjs   (kiểm tra RUNTIME bản deploy bằng Chrome headless, xem mục e2e/ bên dưới)
 ```
 
 ## manual/ — trang kiểm thử thủ công H2 (Cloudinary)
@@ -103,3 +104,21 @@ Tham số cuối `.` là thư mục gốc dự án. Mã thoát 0 và dòng `FAIL
 Cloudinary key/secret rỗng, chỉ 127.0.0.1) bằng composition root + backendClient thật của Frontend: `/admin/stats` (admin/không admin/token sai/
 window lạ), Gallery (`GET /images`, `GET /images/{id}`, 403/404), DELETE (403/404/503 không gọi cloud), CORS preflight, API đã retire (410).
 Kết quả mong đợi `PASSED: 26`, `FAILED: 0`. **Không phải E2E thật** (không Google login/Firestore/Cloudinary) — xem `docs/REAL_MODE_E2E.md`.
+
+## e2e/ — kiểm tra runtime bản deploy (Chrome headless)
+
+`production-runtime-probe.mjs` mở website bằng Chrome/Edge headless (đặt `CHROME_PATH`, hoặc để script tự tìm ở vị trí cài đặt chuẩn).
+Script đọc giá trị mà các Provider **thực sự nhận khi chạy**, nên kiểm tra được nhiều hơn HTTP 200. Không cần đăng nhập, không gọi Backend, không đọc token hay storage.
+
+```bash
+npm run verify:production -- --dist dist          # mặc định: .web.app và .firebaseapp.com của project nhóm
+node tests/e2e/production-runtime-probe.mjs http://localhost:4173/ --dist dist   # bản vite preview
+```
+
+Script **đạt** khi mọi URL thỏa đủ các điều kiện:
+- Auth chạy `firebase`; Upload, Gallery, Admin, Editor chạy `real`.
+- Không module nào ở MOCK hay báo `configError`, và trang không hiện "Lỗi cấu hình".
+- Nếu có `--dist`: mọi script `/assets/*.js` mà trang tải có sha256 trùng file cùng tên trong `dist/`. Nếu website phục vụ một bundle không có trong `dist/`, script báo ngay (dấu hiệu có người deploy bản khác).
+
+Mã thoát: 0 = đạt, 1 = không đạt, 2 = thiếu trình duyệt hoặc lỗi môi trường.
+
