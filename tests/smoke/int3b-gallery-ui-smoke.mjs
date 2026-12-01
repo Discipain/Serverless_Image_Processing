@@ -148,12 +148,16 @@ try {
     bad('REAL nhưng thiếu VITE_BACKEND_MODE', { VITE_GALLERY_MODE: 'real', VITE_API_BASE_URL: 'http://localhost:8000' });
     bad('REAL nhưng thiếu VITE_API_BASE_URL', { VITE_GALLERY_MODE: 'real', VITE_BACKEND_MODE: 'real' });
     bad('REAL nhưng URL không hợp lệ', { ...GOOD, VITE_API_BASE_URL: 'khong-phai-url' });
-    bad('REAL với Backend từ xa https://api.example.test', { ...GOOD, VITE_API_BASE_URL: 'https://api.example.test' });
-    bad('REAL với host giả localhost.evil.test', { ...GOOD, VITE_API_BASE_URL: 'https://localhost.evil.test' });
+    for (const isDev of [true, false]) {
+      check(`chọn/REAL Backend HTTPS từ xa (isDev=${isDev}, deploy) -> real`, createGalleryServices({ env: { ...GOOD, VITE_API_BASE_URL: 'https://api.example.test' }, isDev, authServices: fakeAuth() }).mode === 'real');
+    }
+    bad('REAL với Backend IP từ xa https://192.168.1.5', { ...GOOD, VITE_API_BASE_URL: 'https://192.168.1.5' });
+    bad('REAL với host giả localhost.evil.test qua http (không được coi là loopback)', { ...GOOD, VITE_API_BASE_URL: 'http://localhost.evil.test' });
+    bad('REAL với Backend http từ xa trong bản build', { ...GOOD, VITE_API_BASE_URL: 'http://api.example.test' }, { isDev: false });
     bad('REAL với user:pass@', { ...GOOD, VITE_API_BASE_URL: 'http://localhost:8000@evil.test' });
     bad('VITE_GALLERY_MODE giá trị lạ', { ...GOOD, VITE_GALLERY_MODE: 'yes' });
-    bad('REAL ngoài development (isDev=false, bản build)', GOOD, { isDev: false });
-    bad('REAL khi isDev không phải true (null)', GOOD, { isDev: null });
+    bad('REAL Backend localhost ngoài development (isDev=false, bản build)', GOOD, { isDev: false });
+    bad('REAL Backend localhost khi isDev không phải true (null)', GOOD, { isDev: null });
     const noAuth = bad('REAL với đăng nhập MOCK (Firebase chưa cấu hình)', GOOD, { authServices: fakeAuth('mock') });
     bad('REAL với Firebase cấu hình sai (misconfigured)', GOOD, { authServices: fakeAuth('misconfigured') });
     bad('REAL không có authServices', GOOD, { authServices: undefined });
@@ -161,7 +165,7 @@ try {
     check('chọn/thông báo lỗi nêu điều kiện thiếu (Firebase Authentication thật)', /Firebase Authentication thật/.test(noAuth.configError.message));
     const leaky = createGalleryServices({ env: { ...GOOD, VITE_API_BASE_URL: 'https://bi-mat-host.example.test/duong-dan-rieng' }, isDev: true, authServices: fakeAuth() });
     check('chọn/thông báo lỗi KHÔNG in giá trị cấu hình (chỉ tên biến)', !/bi-mat-host|duong-dan-rieng/.test(JSON.stringify(leaky.configError)));
-    check('chọn/resolveGalleryConfig thuần: không gọi mạng, REAL cần cả 4 điều kiện', resolveGalleryConfig({ env: GOOD, isDev: true, authMode: 'firebase', hasIdToken: true }).mode === 'real' && resolveGalleryConfig({ env: GOOD, isDev: true, authMode: 'firebase', hasIdToken: false }).mode === 'invalid');
+    check('chọn/resolveGalleryConfig thuần: không gọi mạng, REAL cần đủ điều kiện', resolveGalleryConfig({ env: GOOD, isDev: true, authMode: 'firebase', hasIdToken: true }).mode === 'real' && resolveGalleryConfig({ env: GOOD, isDev: true, authMode: 'firebase', hasIdToken: false }).mode === 'invalid');
     check('chọn/mọi cấu hình sai: 0 request mạng', f0.calls.length === 0 && globalNetCalls === netBefore);
   }
 
@@ -607,7 +611,9 @@ try {
   check('mã nguồn GalleryPage/giữ useImageList + mockImageService cho nhánh MOCK, mặc định MOCK khi không phải real/invalid', /useImageList/.test(pageCode) && /MockGalleryPage/.test(pageCode) && /mode === 'real'/.test(pageCode) && /mode === 'invalid'/.test(pageCode));
   check('mã nguồn GalleryPage/không đọc import.meta.env hay cấu hình (chỉ nhận services qua context)', !/import\.meta|VITE_/.test(pageCode));
   const svcCode = sstrip(read('src/app/createGalleryServices.js'));
-  check('mã nguồn createGalleryServices/REAL cần isDev === true, localhost, Firebase auth thật; không fallback MOCK từ invalid', /isDev !== true/.test(svcCode) && /LOCAL_HOSTS/.test(svcCode) && /authMode !== 'firebase'/.test(svcCode) && !/mode:\s*GALLERY_MODE\.MOCK[\s\S]{0,80}invalid/.test(svcCode));
+  check('mã nguồn createGalleryServices/REAL kiểm Backend bằng checkRealBackendTarget (localhost chỉ khi dev, từ xa phải https), Firebase auth thật; không fallback MOCK từ invalid', /checkRealBackendTarget\(\{ baseUrl: backendConfig\.baseUrl, isDev \}\)/.test(svcCode) && /authMode !== 'firebase'/.test(svcCode) && !/mode:\s*GALLERY_MODE\.MOCK[\s\S]{0,80}invalid/.test(svcCode));
+  const targetCode = sstrip(read('src/infrastructure/api/backendTarget.js'));
+  check('mã nguồn backendTarget/localhost cần isDev === true; từ xa bắt buộc https', /isDev === true/.test(targetCode) && /LOOPBACK_HOSTS/.test(targetCode) && /protocol !== 'https:'/.test(targetCode));
   const mainCode = sstrip(read('src/main.jsx'));
   check('mã nguồn main.jsx/nối GalleryServicesContext qua createGalleryServices({ authServices }); không đụng createBackendServices/Cloudinary', /createGalleryServices\(\{ authServices \}\)/.test(mainCode) && /GalleryServicesContext\.Provider/.test(mainCode) && !/createBackendServices|createCloudinaryServices|backendClient/.test(mainCode) && /createUploadServices/.test(mainCode));
   const upload = sstrip(read('src/presentation/pages/UploadPage.jsx')) + sstrip(read('src/presentation/hooks/useUploadFlow.js')) + sstrip(read('src/app/createUploadServices.js'));
