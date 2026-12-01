@@ -253,6 +253,9 @@ Checklist chi tiết: [TESTING_CHECKLIST.md](TESTING_CHECKLIST.md).
 | Upload báo 503 | Thiếu hoặc sai `CLOUDINARY_*`, hoặc cloud name khác Frontend. Không bao giờ có đường lùi về unsigned |
 | Request đầu báo quá thời gian chờ | Render Free đang khởi động lại. Đợi khoảng 1 phút rồi bấm thử lại |
 | `auth/unauthorized-domain` | Thêm tên miền Hosting vào Authorized domains (mục 2) |
+| Editor/Tải xuống: *"được lưu ở Cloudinary cloud "X", khác cloud đang dùng"* | Ảnh cũ hoặc ảnh được tải lên qua một Backend dùng cloud khác. Vì an toàn, chỉ mở ảnh của cloud `VITE_CLOUDINARY_CLOUD_NAME`; nút Chỉnh sửa/Tải xuống được ẩn với những ảnh này. Kiểm tra `CLOUDINARY_CLOUD_NAME` của Backend có trùng Frontend không |
+| Editor/Tải xuống: *"không có bản WebP đầy đủ đã lưu"* | Document ảnh thiếu `variants.webp` (dữ liệu cũ hoặc upload dở). Upload lại ảnh |
+| Editor/Tải xuống: *"không phải kho Cloudinary an toàn"* | URL không phải `https://res.cloudinary.com/...` nên bị từ chối có chủ đích |
 
 ## 6. Rollback và dọn dẹp
 

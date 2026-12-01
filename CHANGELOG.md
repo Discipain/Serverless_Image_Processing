@@ -1,5 +1,16 @@
 # Changelog
 
+## [Chưa phát hành] — nhánh `fix/editor-saved-image-source`
+
+### Sửa lỗi: Image Editor / Tải xuống không mở được ảnh đã lưu
+- Trước đây, mọi trường hợp đều chỉ báo một câu chung: *"không có bản lưu trữ hợp lệ… (không thuộc kho ảnh đã cấu hình)"*. Nay `describeDeliveryUrl` (`editorRules.js`) phân loại và báo đúng nguyên nhân:
+  - ảnh thiếu `variants.webp`;
+  - ảnh thuộc **Cloudinary cloud khác** (nêu tên cloud của ảnh và cloud đang dùng);
+  - URL không an toàn;
+  - ảnh Google Drive.
+- `canOpen` dùng **cùng** allowlist với lúc tải ảnh. Ảnh không mở được sẽ không hiện nút Chỉnh sửa/Tải xuống, thay vì hiện nút rồi mới báo lỗi.
+- Chính sách giữ nguyên: chỉ tải `https://res.cloudinary.com/<VITE_CLOUDINARY_CLOUD_NAME>/...` do Backend trả về, không cho URL tùy ý, không chuyển sang MOCK.
+
 ## [Chưa phát hành] — nhánh `feat/production-deployment`
 
 ### Sửa lỗi production: REAL trong bản build

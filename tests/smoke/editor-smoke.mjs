@@ -368,6 +368,63 @@ try {
     check('invalid/không tự chuyển sang MOCK: báo lỗi cấu hình', bad.mode === 'invalid' && bc.error?.code === ERROR_CODE.CONFIG);
     check('isOpenableImage/REAL Cloudinary DONE => mở được', isOpenableImage({ status: 'DONE', provider: 'cloudinary', variants: { webp: doc.variants.webp } }, 'real'));
     check('isOpenableImage/Google Drive hoặc chưa DONE => không', !isOpenableImage({ status: 'DONE', provider: 'google_drive', variants: {} }, 'real') && !isOpenableImage({ status: 'PENDING', provider: 'cloudinary', variants: { webp: 'x' } }, 'real'));
+
+    // ---------- HOTFIX: phân biệt nguyên nhân không mở được ảnh đã lưu (ảnh cũ cloud khác / thiếu variant / URL lạ / Google Drive) ----------
+    const src = { imageId: 'img-1', status: 'DONE', provider: 'cloudinary', name: 'anh-bien.jpg', urls: { thumbnail: cloudUrl('img-1', 'thumb'), medium: cloudUrl('img-1', 'medium'), webp: cloudUrl('img-1') } };
+    const allowed = (u) => Rules.isCloudinaryDeliveryUrl(u, CLOUD);
+    const D = Rules.describeDeliveryUrl;
+    check('describe/đúng cloud => ok', D(cloudUrl('x'), CLOUD).ok === true);
+    check('describe/thiếu URL => MISSING_VARIANT', D(null, CLOUD).reason === 'MISSING_VARIANT' && D('', CLOUD).reason === 'MISSING_VARIANT' && D(undefined, CLOUD).reason === 'MISSING_VARIANT');
+    const other = D('https://res.cloudinary.com/old-cloud/image/upload/v1/hybrid/dev/id/full.webp', CLOUD);
+    check('describe/cloud khác => OTHER_CLOUD + tên cloud', other.ok === false && other.reason === 'OTHER_CLOUD' && other.cloud === 'old-cloud');
+    check('describe/tiền tố cloud dài hơn vẫn là cloud KHÁC (không mở)', D(`https://res.cloudinary.com/${CLOUD}x/image/upload/x.webp`, CLOUD).reason === 'OTHER_CLOUD');
+    for (const [label, url] of [
+      ['http', cloudUrl('x').replace('https', 'http')],
+      ['host giả mạo', `https://res.cloudinary.com.evil.test/${CLOUD}/x.webp`],
+      ['host khác', 'https://evil.test/x.webp'],
+      ['có port', `https://res.cloudinary.com:8443/${CLOUD}/x.webp`],
+      ['có user:pass', `https://u:p@res.cloudinary.com/${CLOUD}/x.webp`],
+      ['đường dẫn tương đối (Drive)', '/images/preview/abc'],
+      ['segment cloud chứa ký tự lạ', 'https://res.cloudinary.com/%3Cscript%3E/image/upload/x.webp'],
+      ['chỉ có tên cloud, không có asset', 'https://res.cloudinary.com/old-cloud/'],
+    ]) check(`describe/${label} => UNTRUSTED_URL (không nêu lại nội dung URL)`, D(url, CLOUD).reason === 'UNTRUSTED_URL' && D(url, CLOUD).cloud === undefined);
+    check('describe/isCloudinaryDeliveryUrl vẫn CHỈ cho đúng cloud (chính sách không nới)', !Rules.isCloudinaryDeliveryUrl('https://res.cloudinary.com/old-cloud/image/upload/v1/x.webp', CLOUD) && Rules.isCloudinaryDeliveryUrl(cloudUrl('x'), CLOUD));
+
+    const describe = (u) => ({ ...Rules.describeDeliveryUrl(u, CLOUD), expectedCloud: CLOUD });
+    const reasonOf = async (label, sourceOver, expectReason, expectText) => {
+      const g = fetchSpy(() => ok200());
+      const r3 = await settle(createLoadEditableImage({ getSource: async () => ({ ...src, ...sourceOver }), isAllowedUrl: allowed, describeUrl: describe, fetchImpl: g })({ imageId: 'img-1', ownerId: 'uid-A' }));
+      check(`nguyên nhân/${label} -> ${expectReason}`, r3.error?.code === ERROR_CODE.VALIDATION && r3.error?.details?.reason === expectReason, `${r3.error?.details?.reason}: ${r3.error?.message}`);
+      check(`nguyên nhân/${label} -> thông báo rõ`, expectText.test(r3.error?.message ?? ''), r3.error?.message);
+      check(`nguyên nhân/${label} -> KHÔNG gửi request tới kho ảnh`, g.calls.length === 0);
+      check(`nguyên nhân/${label} -> không còn thông báo chung chung cũ`, !/không thuộc kho ảnh đã cấu hình/.test(r3.error?.message ?? ''));
+      return r3.error;
+    };
+    await reasonOf('ảnh thiếu variant webp', { urls: { thumbnail: src.urls.thumbnail } }, 'MISSING_VARIANT', /không có bản WebP/);
+    const oc = await reasonOf('ảnh cũ thuộc cloud khác', { urls: { webp: 'https://res.cloudinary.com/old-cloud/image/upload/v1/hybrid/dev/id/full.webp' } }, 'OTHER_CLOUD', /cloud "old-cloud", khác cloud đang dùng/);
+    check('nguyên nhân/cloud khác: nêu cloud đang dùng', oc?.message.includes(`"${CLOUD}"`) && oc?.details?.cloud === 'old-cloud');
+    await reasonOf('URL không phải Cloudinary', { urls: { webp: 'https://evil.test/x.webp' } }, 'UNTRUSTED_URL', /không phải kho Cloudinary an toàn/);
+    await reasonOf('ảnh Google Drive', { provider: 'google_drive', urls: { webp: null } }, 'UNSUPPORTED_PROVIDER', /Google Drive/);
+
+    // Ảnh mới upload (signed: secure_url có version, thư mục hybrid/<env>/<imageId>/) và ảnh lưu từ Editor (-edited) => mở được.
+    for (const [label, url] of [
+      ['ảnh mới upload (signed secure_url)', `https://res.cloudinary.com/${CLOUD}/image/upload/v1764556800/hybrid/prod/0f8f1c2e-1111-4222-8333-944455556666/full.webp`],
+      ['ảnh lưu từ Editor', `https://res.cloudinary.com/${CLOUD}/image/upload/v1764556900/hybrid/prod/aa11bb22-3333-4444-8555-666677778888/full.webp`],
+    ]) {
+      const g = fetchSpy(() => ok200());
+      const r4 = await settle(createLoadEditableImage({ getSource: async () => ({ ...src, urls: { ...src.urls, webp: url } }), isAllowedUrl: allowed, describeUrl: describe, fetchImpl: g })({ imageId: 'img-1', ownerId: 'uid-A' }));
+      check(`hồi quy/${label} mở được và tải đúng URL`, r4.value?.blob?.size > 0 && g.calls[0]?.url === url, r4.error?.message);
+    }
+
+    // Composition REAL: lỗi cloud khác nêu đúng 2 tên cloud; nút Chỉnh sửa/Tải xuống KHÔNG hiện cho ảnh không mở được.
+    const wcErr = wc.error;
+    check('REAL/cloud khác: reason OTHER_CLOUD, nêu cloud ảnh và cloud cấu hình', wcErr?.details?.reason === 'OTHER_CLOUD' && wcErr.message.includes(`"${CLOUD}"`) && wcErr.message.includes('"another-cloud"'), wcErr?.message);
+    const realSvc = servicesFor('TOKEN-A');
+    const okImg = { status: 'DONE', provider: 'cloudinary', variants: { webp: doc.variants.webp } };
+    check('canOpen/REAL ảnh đúng cloud => hiện nút', realSvc.canOpen(okImg) === true);
+    check('canOpen/REAL ảnh cloud khác => KHÔNG hiện nút', realSvc.canOpen({ ...okImg, variants: { webp: 'https://res.cloudinary.com/old-cloud/image/upload/v1/x.webp' } }) === false);
+    check('canOpen/REAL URL lạ hoặc thiếu webp => KHÔNG hiện nút', realSvc.canOpen({ ...okImg, variants: { webp: 'https://evil.test/x.webp' } }) === false && realSvc.canOpen({ ...okImg, variants: {} }) === false);
+    check('canOpen/cấu hình invalid => không hiện nút', bad.canOpen(okImg) === false);
   }
 
   // =================================================================================================

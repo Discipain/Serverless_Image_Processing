@@ -65,20 +65,39 @@ export function downloadFileName(name, formatKey) {
  * Chỉ URL do Backend trả về mới được dùng; hàm này chặn mọi host/cloud khác (không tải URL tùy ý => không SSRF/rò rỉ).
  */
 export function isCloudinaryDeliveryUrl(url, cloudName) {
-  if (typeof url !== 'string' || typeof cloudName !== 'string' || cloudName === '' || url.length > 2048) return false;
+  return describeDeliveryUrl(url, cloudName).ok;
+}
+
+/** Lý do một URL ảnh đã lưu KHÔNG được mở (để báo đúng nguyên nhân; chính sách cho phép vẫn chỉ là ĐÚNG cloud đã cấu hình). */
+export const DELIVERY_URL_REASON = Object.freeze({
+  MISSING: 'MISSING_VARIANT', // Backend không trả URL cho phiên bản này (ảnh thiếu variant)
+  OTHER_CLOUD: 'OTHER_CLOUD', // URL Cloudinary hợp lệ nhưng thuộc cloud KHÁC cloud đang cấu hình (ảnh cũ / upload qua Backend khác)
+  UNTRUSTED: 'UNTRUSTED_URL', // không phải https://res.cloudinary.com/<cloud>/... (http, host khác, có port/userinfo, đường dẫn tương đối...)
+});
+
+const CLOUD_SEGMENT_RE = /^[A-Za-z0-9_-]{1,64}$/; // = CLOUD_NAME_PATTERN: chỉ những tên như vậy mới được nêu lại trong thông báo
+
+/**
+ * Phân loại URL phân phối ảnh so với cloud đã cấu hình. Hàm thuần, không gọi mạng.
+ * @returns {{ok: true} | {ok: false, reason: string, cloud?: string}}  `cloud` chỉ có khi reason = OTHER_CLOUD (tên cloud công khai trong URL)
+ */
+export function describeDeliveryUrl(url, cloudName) {
+  if (typeof url !== 'string' || url === '') return { ok: false, reason: DELIVERY_URL_REASON.MISSING };
+  if (typeof cloudName !== 'string' || cloudName === '' || url.length > 2048) return { ok: false, reason: DELIVERY_URL_REASON.UNTRUSTED };
+  let u;
   try {
-    const u = new URL(url);
-    return (
-      u.protocol === 'https:' &&
-      u.hostname === 'res.cloudinary.com' &&
-      u.port === '' &&
-      !u.username &&
-      !u.password &&
-      u.pathname.startsWith(`/${cloudName}/`)
-    );
+    u = new URL(url);
   } catch {
-    return false;
+    return { ok: false, reason: DELIVERY_URL_REASON.UNTRUSTED };
   }
+  if (u.protocol !== 'https:' || u.hostname !== 'res.cloudinary.com' || u.port !== '' || u.username || u.password) {
+    return { ok: false, reason: DELIVERY_URL_REASON.UNTRUSTED };
+  }
+  if (u.pathname.startsWith(`/${cloudName}/`)) return { ok: true };
+  const segment = u.pathname.split('/')[1] ?? '';
+  return CLOUD_SEGMENT_RE.test(segment) && u.pathname.length > segment.length + 2
+    ? { ok: false, reason: DELIVERY_URL_REASON.OTHER_CLOUD, cloud: segment }
+    : { ok: false, reason: DELIVERY_URL_REASON.UNTRUSTED };
 }
 
 /** Object URL cục bộ (blob:) của ảnh MOCK trong phiên. */

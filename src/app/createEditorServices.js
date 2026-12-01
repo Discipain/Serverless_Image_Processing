@@ -8,7 +8,7 @@ import { createLoadEditableImage } from '../application/usecases/loadEditableIma
 import { AppError, ERROR_CODE } from '../application/errors';
 import { IMAGE_STATUS } from '../domain/constants/imageStatus';
 import { CLOUD_NAME_PATTERN } from '../domain/models/uploadAuthorization';
-import { isCloudinaryDeliveryUrl, isLocalBlobUrl } from '../domain/editor/editorRules';
+import { describeDeliveryUrl, isCloudinaryDeliveryUrl, isLocalBlobUrl } from '../domain/editor/editorRules';
 import { readCloudinaryConfig } from '../infrastructure/cloudinary/cloudinaryConfig';
 import { getImage as getMockImage } from '../services/mock/mockImageService';
 import { decodeImageBlob, encodeRaster, paintRaster, previewRaster, resizeRasterCanvas } from '../infrastructure/image-editor/canvasRaster';
@@ -24,10 +24,13 @@ export const canvasImaging = Object.freeze({
 
 const basename = (path) => (typeof path === 'string' ? path.split('/').pop() || null : null);
 
-/** Ảnh có bản lưu trữ để mở/tải trong chế độ tương ứng không (dùng cho nút trên thẻ Gallery và trang Chi tiết). */
-export function isOpenableImage(image, mode) {
+/**
+ * Ảnh có bản lưu trữ để mở/tải trong chế độ tương ứng không (dùng cho nút trên thẻ Gallery và trang Chi tiết).
+ * `isAllowedUrl` (REAL): CÙNG chính sách với loadImage — ảnh thuộc cloud khác / URL không an toàn không hiện nút rồi mới báo lỗi.
+ */
+export function isOpenableImage(image, mode, isAllowedUrl = (url) => typeof url === 'string') {
   if (!image || image.status !== IMAGE_STATUS.DONE) return false;
-  if (mode === 'real') return image.provider === 'cloudinary' && typeof image.variants?.webp === 'string';
+  if (mode === 'real') return image.provider === 'cloudinary' && typeof image.variants?.webp === 'string' && isAllowedUrl(image.variants.webp);
   if (mode === 'mock') return isLocalBlobUrl(image.localUrls?.webp);
   return false;
 }
@@ -50,6 +53,7 @@ export function createEditorServices({
   const mode = galleryServices?.mode ?? 'invalid';
   let getSource = null;
   let isAllowedUrl = () => false;
+  let describeUrl;
   let configError = galleryServices?.configError ?? null;
 
   if (mode === 'real') {
@@ -62,6 +66,7 @@ export function createEditorServices({
         return { imageId: image.imageId, status: image.status, name: image.name, urls: image.variants ?? {}, provider: image.provider };
       };
       isAllowedUrl = (url) => isCloudinaryDeliveryUrl(url, cloudName);
+      describeUrl = (url) => ({ ...describeDeliveryUrl(url, cloudName), expectedCloud: cloudName });
     }
   } else if (mode === 'mock') {
     getSource = async ({ imageId, ownerId }) => {
@@ -72,7 +77,7 @@ export function createEditorServices({
   }
 
   const load = getSource
-    ? createLoadEditableImage({ getSource, isAllowedUrl, fetchImpl })
+    ? createLoadEditableImage({ getSource, isAllowedUrl, describeUrl, fetchImpl })
     : async () => {
         throw new AppError(ERROR_CODE.CONFIG, configError?.message ?? 'Chức năng mở ảnh đã lưu chưa được cấu hình.', { retryable: false });
       };
@@ -82,7 +87,7 @@ export function createEditorServices({
     isMock: mode === 'mock',
     configError: getSource ? null : configError,
     loadImage: load,
-    canOpen: (image) => isOpenableImage(image, mode),
+    canOpen: (image) => (getSource ? isOpenableImage(image, mode, isAllowedUrl) : false),
     imaging,
   });
 }
