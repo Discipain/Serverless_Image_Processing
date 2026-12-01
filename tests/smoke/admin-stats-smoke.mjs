@@ -281,13 +281,15 @@ try {
     check('compose/REAL hợp lệ', real.mode === 'real' && real.isMock === false && f.calls.length === 0);
     check('compose/REAL gọi GET /admin/stats', (await real.getStats({ window: '24h' })).total === 97 && f.calls[0].url === `${BASE}/admin/stats?window=24h`);
     const prod = createAdminServices({ env, isDev: false, authServices: firebaseAuth, fetchImpl: f, mockStore: store });
-    check('compose/REAL trong bản build -> invalid, không MOCK', prod.mode === 'invalid' && prod.getStats === null && /development/.test(prod.configError.message));
+    check('compose/REAL Backend localhost trong bản build -> invalid, không MOCK', prod.mode === 'invalid' && prod.getStats === null && /development/.test(prod.configError.message));
     const mockLogin = createAdminServices({ env, isDev: true, authServices: mockAuth, fetchImpl: f, mockStore: store });
     check('compose/REAL + đăng nhập MOCK -> invalid', mockLogin.mode === 'invalid' && /Firebase/.test(mockLogin.configError.message));
     const weird = createAdminServices({ env: { VITE_GALLERY_MODE: 'prod' }, isDev: true, authServices: firebaseAuth, mockStore: store });
     check('compose/giá trị mode lạ -> invalid', weird.mode === 'invalid');
-    const remote = createAdminServices({ env: { ...env, VITE_API_BASE_URL: 'https://api.example.com' }, isDev: true, authServices: firebaseAuth, mockStore: store });
-    check('compose/Backend không phải localhost -> invalid', remote.mode === 'invalid');
+    const remote = createAdminServices({ env: { ...env, VITE_API_BASE_URL: 'https://api.example.com' }, isDev: false, authServices: firebaseAuth, mockStore: store });
+    check('compose/Backend HTTPS từ xa trong bản build (deploy) -> real', remote.mode === 'real' && remote.isMock === false);
+    const remoteIp = createAdminServices({ env: { ...env, VITE_API_BASE_URL: 'https://192.168.1.5' }, isDev: true, authServices: firebaseAuth, mockStore: store });
+    check('compose/Backend IP từ xa -> invalid', remoteIp.mode === 'invalid');
     check('compose/không gọi fetch toàn cục', globalFetchCalls === before);
   }
 

@@ -1,12 +1,12 @@
-// COMPOSITION ROOT (INT-3B) — chọn nguồn dữ liệu Gallery: MOCK (mặc định) hoặc REAL (Backend localhost, tường minh).
+// COMPOSITION ROOT (INT-3B) — chọn nguồn dữ liệu Gallery: MOCK (mặc định) hoặc REAL (tường minh).
 //
 //   VITE_GALLERY_MODE trống / "mock"  -> MOCK. Mọi biến khác (VITE_BACKEND_MODE, VITE_API_BASE_URL, VITE_FIREBASE_*,
 //                                        VITE_CLOUDINARY_*) bị BỎ QUA: có .env.local đầy đủ cũng KHÔNG tự bật REAL.
 //   VITE_GALLERY_MODE=real            -> REAL, nhưng CHỈ khi đồng thời thỏa TẤT CẢ:
 //        1. VITE_BACKEND_MODE=real và VITE_API_BASE_URL hợp lệ (readBackendConfig);
-//        2. Backend ở localhost (localhost / 127.0.0.1 / [::1]) — giai đoạn INT-3B chưa hỗ trợ Backend từ xa;
-//        3. môi trường development (npm run dev), không phải bản build production;
-//        4. Firebase Authentication THẬT (authServices.mode === 'firebase'), có getIdToken.
+//        2. Backend hợp lệ theo checkRealBackendTarget (infrastructure/api/backendTarget.js):
+//           Backend localhost CHỈ khi development (npm run dev); Backend từ xa BẮT BUỘC https + tên miền (dùng được ở bản build production);
+//        3. Firebase Authentication THẬT (authServices.mode === 'firebase'), có getIdToken.
 //      Thiếu một điều kiện => mode 'invalid' kèm configError (liệt kê TÊN biến/điều kiện, không in giá trị).
 //   giá trị khác của VITE_GALLERY_MODE  -> 'invalid'.
 //
@@ -14,6 +14,7 @@
 // Dependency Injection: env, isDev, authServices, fetchImpl đều truyền được từ test.
 
 import { readBackendConfig, BACKEND_MODE } from '../infrastructure/api/backendConfig';
+import { checkRealBackendTarget } from '../infrastructure/api/backendTarget';
 import { createBackendServices } from './createBackendServices';
 
 import { GALLERY_ENV, GALLERY_MODE, INVALID_MODE_MESSAGE, parseGalleryModeSetting } from '../application/galleryMode';
@@ -21,13 +22,11 @@ import { GALLERY_ENV, GALLERY_MODE, INVALID_MODE_MESSAGE, parseGalleryModeSettin
 // Cách diễn giải VITE_GALLERY_MODE nằm ở application/galleryMode.js và được dùng chung với nhánh "thiếu Provider".
 export { GALLERY_ENV, GALLERY_MODE };
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-
 const invalid = (problems, missing = []) => ({
   mode: GALLERY_MODE.INVALID,
   backendConfig: null,
   configError: {
-    message: `Gallery REAL chưa dùng được: ${problems.join(' ')} Hãy sửa cấu hình rồi khởi động lại "npm run dev", hoặc bỏ ${GALLERY_ENV.mode} để dùng MOCK.`,
+    message: `Gallery REAL chưa dùng được: ${problems.join(' ')} Hãy sửa cấu hình rồi khởi động lại "npm run dev" (hoặc build lại), hoặc bỏ ${GALLERY_ENV.mode} để dùng MOCK.`,
     missing,
   },
 });
@@ -49,21 +48,13 @@ export function resolveGalleryConfig({ env, isDev, authMode, hasIdToken }) {
     problems.push(
       backendConfig.mode === BACKEND_MODE.INVALID
         ? `Cấu hình Backend sai: ${backendConfig.configError.message}`
-        : 'Cần VITE_BACKEND_MODE=real và VITE_API_BASE_URL (Backend localhost).',
+        : 'Cần VITE_BACKEND_MODE=real và VITE_API_BASE_URL (Backend localhost khi dev, hoặc Backend HTTPS).',
     );
     missing.push('VITE_BACKEND_MODE', 'VITE_API_BASE_URL');
   } else {
-    let hostname;
-    try {
-      hostname = new URL(backendConfig.baseUrl).hostname;
-    } catch {
-      hostname = undefined;
-    }
-    if (!LOCAL_HOSTS.has(hostname)) {
-      problems.push('Giai đoạn INT-3B chỉ hỗ trợ Backend localhost (localhost, 127.0.0.1 hoặc [::1]); VITE_API_BASE_URL đang trỏ nơi khác.');
-    }
+    const targetProblem = checkRealBackendTarget({ baseUrl: backendConfig.baseUrl, isDev });
+    if (targetProblem) problems.push(targetProblem);
   }
-  if (isDev !== true) problems.push('Gallery REAL chỉ chạy trong môi trường development (npm run dev), không chạy trong bản build.');
   if (authMode !== 'firebase') {
     problems.push(`Cần Firebase Authentication thật (điền đủ VITE_FIREBASE_*); chế độ xác thực hiện tại là "${String(authMode ?? 'không rõ')}".`);
   } else if (!hasIdToken) {

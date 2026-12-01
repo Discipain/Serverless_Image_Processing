@@ -18,7 +18,7 @@ import './styles/index.css';
 
 // Composition root: Authentication (H1) và luồng upload.
 // Upload (H4B-5): MẶC ĐỊNH MOCK (createUploadServices ghép adapter MOCK, không có đường nào tới Cloudinary/Backend thật). Chỉ REAL (Signed Upload)
-// khi VITE_UPLOAD_MODE=real VÀ Backend localhost + development + Firebase Auth thật + cloud name hợp lệ (xem createUploadModeServices.js).
+// khi VITE_UPLOAD_MODE=real VÀ Backend hợp lệ (localhost khi dev / HTTPS từ xa) + Firebase Auth thật + cloud name hợp lệ (xem createUploadModeServices.js).
 // Cấu hình REAL sai => hiện lỗi cấu hình, không fallback MOCK/unsigned. Không gọi mạng khi khởi tạo.
 const authServices = createAuthServices();
 // MOCK: Upload, Gallery, Dashboard và Chi tiết dùng CHUNG một kho trong bộ nhớ (sessionMockImageStore). Ảnh upload MOCK confirm DONE
@@ -33,7 +33,7 @@ authServices.useCases.observeAuthState((user) => {
 const createUploadServices = () =>
   createMockUploadServices({ mockImageStore: sessionMockImageStore, getOwnerId: () => currentUid });
 const uploadServices = createUploadModeServices({ authServices, createMockServices: createUploadServices });
-// Gallery (INT-3B): MẶC ĐỊNH MOCK. Chỉ REAL khi VITE_GALLERY_MODE=real VÀ Backend localhost + development + Firebase Auth thật
+// Gallery (INT-3B): MẶC ĐỊNH MOCK. Chỉ REAL khi VITE_GALLERY_MODE=real VÀ Backend hợp lệ (localhost khi dev / HTTPS từ xa) + Firebase Auth thật
 // (xem createGalleryServices.js). Cấu hình REAL sai => hiện lỗi cấu hình, không fallback MOCK. Không gọi mạng khi khởi tạo.
 const galleryServices = createGalleryServices({ authServices });
 // Quản trị (CONTRACT mục 8): cùng chế độ với Gallery. MOCK tính từ kho MOCK dùng chung; REAL gọi GET /admin/stats (Backend trả 403 nếu không phải admin).

@@ -104,8 +104,17 @@ try {
     bad('4. REAL với Backend mode mock', cfg({ ...REAL_ENV, VITE_BACKEND_MODE: 'mock' }), ['VITE_BACKEND_MODE']);
     bad('4. REAL thiếu VITE_API_BASE_URL', cfg({ ...REAL_ENV, VITE_API_BASE_URL: '' }), ['VITE_API_BASE_URL']);
     bad('4. REAL Backend cấu hình sai (URL rác)', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'not a url' }), null, /Backend/);
-    bad('5. REAL dùng Backend từ xa (https://api.example.com)', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'https://api.example.com' }), null, /localhost/);
-    bad('5. REAL Backend từ xa (IP LAN)', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'https://192.168.1.5' }), null, /localhost/);
+    // Deploy: Backend HTTPS từ xa có tên miền được phép, cả dev lẫn bản build production.
+    for (const isDev of [true, false]) {
+      const remote = cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'https://api.example.com' }, { isDev });
+      check(`config/5. REAL Backend HTTPS từ xa (isDev=${isDev}) -> real`, remote.mode === 'real' && remote.backendConfig.baseUrl === 'https://api.example.com', remote.configError?.message);
+    }
+    check('config/5. REAL Backend Render (https://x.onrender.com/) trong bản build -> real', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'https://sip-api.onrender.com/' }, { isDev: false }).mode === 'real');
+    bad('5. REAL Backend từ xa (IP LAN, https)', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'https://192.168.1.5' }), null, /địa chỉ IP/);
+    bad('5. REAL Backend từ xa (IP LAN, bản build)', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'https://10.0.0.1:8443' }, { isDev: false }), null, /địa chỉ IP/);
+    bad('5. REAL Backend từ xa (IPv6)', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'https://[2001:db8::1]' }, { isDev: false }), null, /địa chỉ IP/);
+    bad('5. REAL Backend từ xa http (không https)', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'http://api.example.com' }, { isDev: false }), null, /https/);
+    bad('5. REAL Backend tên miền một nhãn (không TLD)', cfg({ ...REAL_ENV, VITE_API_BASE_URL: 'https://intranet' }, { isDev: false }), null, /tên miền/);
     bad('6. REAL với Auth MOCK', cfg(REAL_ENV, { authMode: 'mock' }), null, /Firebase Authentication thật/);
     bad('6. REAL với Auth misconfigured', cfg(REAL_ENV, { authMode: 'misconfigured' }), null, /Firebase Authentication thật/);
     bad('6. REAL không có authServices', cfg(REAL_ENV, { authMode: undefined }), null, /Firebase Authentication thật/);
@@ -117,8 +126,8 @@ try {
     bad('8. Mode không hợp lệ (reall)', cfg({ ...REAL_ENV, VITE_UPLOAD_MODE: 'reall' }), ['VITE_UPLOAD_MODE']);
     bad('REAL thiếu cloud name', cfg({ ...REAL_ENV, VITE_CLOUDINARY_CLOUD_NAME: '' }), ['VITE_CLOUDINARY_CLOUD_NAME']);
     bad('REAL cloud name sai ký tự', cfg({ ...REAL_ENV, VITE_CLOUDINARY_CLOUD_NAME: 'a/b' }), ['VITE_CLOUDINARY_CLOUD_NAME']);
-    const many = cfg({ VITE_UPLOAD_MODE: 'real' }, { isDev: false, authMode: 'mock' });
-    check('config/nhiều lỗi cùng lúc được liệt kê hết', /Backend/.test(many.configError.message) && /development/.test(many.configError.message) && /Firebase/.test(many.configError.message) && many.configError.missing.includes('VITE_CLOUDINARY_CLOUD_NAME'));
+    const many = cfg({ VITE_UPLOAD_MODE: 'real', VITE_BACKEND_MODE: 'real', VITE_API_BASE_URL: 'http://localhost:8000' }, { isDev: false, authMode: 'mock' });
+    check('config/nhiều lỗi cùng lúc được liệt kê hết', /localhost/.test(many.configError.message) && /development/.test(many.configError.message) && /Firebase/.test(many.configError.message) && many.configError.missing.includes('VITE_CLOUDINARY_CLOUD_NAME'));
   }
 
   // =====================================================================================================================
@@ -139,7 +148,8 @@ try {
     for (const [label, env, over] of [
       ['mode lạ', { ...REAL_ENV, VITE_UPLOAD_MODE: 'yes' }, {}],
       ['thiếu Backend', { VITE_UPLOAD_MODE: 'real', VITE_CLOUDINARY_CLOUD_NAME: CLOUD }, {}],
-      ['Backend từ xa', { ...REAL_ENV, VITE_API_BASE_URL: 'https://api.example.com' }, {}],
+      ['Backend IP từ xa', { ...REAL_ENV, VITE_API_BASE_URL: 'https://192.168.1.5' }, {}],
+      ['Backend http từ xa (bản build)', { ...REAL_ENV, VITE_API_BASE_URL: 'http://api.example.com' }, { isDev: false }],
       ['Auth MOCK', REAL_ENV, { authServices: { mode: 'mock', useCases: {} } }],
       ['production build', REAL_ENV, { isDev: false }],
     ]) {
@@ -672,9 +682,12 @@ try {
     const inv = createUploadModeServices({ env: { ...REAL_ENV, VITE_UPLOAD_MODE: 'yes' }, isDev: true, authServices: authReal(), createMockServices: () => mockSvc });
     p = page(inv);
     check('trang/8. invalid: LỖI CẤU HÌNH, KHÔNG vùng chọn ảnh, KHÔNG MOCK, KHÔNG nhãn', p.includes('Lỗi cấu hình Upload') && p.includes('role="alert"') && p.includes('không hợp lệ') && !p.includes('type="file"') && !p.includes('mock-badge') && !p.includes('real-badge') && !p.includes('scenario-bar') && p.includes('tạm thời không khả dụng'));
-    const remote = createUploadModeServices({ env: { ...REAL_ENV, VITE_API_BASE_URL: 'https://api.example.com' }, isDev: true, authServices: authReal(), createMockServices: () => mockSvc });
+    const remote = createUploadModeServices({ env: { ...REAL_ENV, VITE_API_BASE_URL: 'https://api.example.com' }, isDev: false, authServices: authReal(), createMockServices: () => mockSvc });
     p = page(remote);
-    check('trang/5. REAL với Backend từ xa: lỗi cấu hình nêu "Backend localhost", không upload', p.includes('Backend localhost') && !p.includes('type="file"'));
+    check('trang/5. REAL Backend HTTPS từ xa trong bản build (deploy): có vùng chọn ảnh, không lỗi cấu hình, không MOCK', remote.mode === 'real' && p.includes('type="file"') && !p.includes('Lỗi cấu hình Upload') && !p.includes('mock-badge'));
+    const remoteIp = createUploadModeServices({ env: { ...REAL_ENV, VITE_API_BASE_URL: 'https://192.168.1.5' }, isDev: true, authServices: authReal(), createMockServices: () => mockSvc });
+    p = page(remoteIp);
+    check('trang/5. REAL với Backend IP từ xa: lỗi cấu hình nêu "địa chỉ IP", không upload', p.includes('địa chỉ IP') && !p.includes('type="file"'));
     const prod = createUploadModeServices({ env: REAL_ENV, isDev: false, authServices: authReal(), createMockServices: () => mockSvc });
     p = page(prod);
     check('trang/7. REAL trong production build: lỗi "development", không upload', p.includes('development') && !p.includes('type="file"'));

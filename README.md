@@ -50,7 +50,17 @@ npm run dev:fullstack -- --check       # chỉ kiểm tra cấu hình, không kh
 Lệnh này kiểm tra dependencies, credentials và cấu hình hai bên. Nếu thiếu hoặc sai, lệnh báo lỗi rõ ràng và **không** tự chuyển sang MOCK. Nhấn **Ctrl+C** để dừng cả hai server.
 Chi tiết ở [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md) mục 6.
 
-> REAL chỉ bật khi Frontend chạy dev server (`npm run dev` hoặc `npm run dev:fullstack`) với Backend ở `localhost`. Bản `npm run build` luôn ở MOCK hoặc báo lỗi cấu hình.
+> Backend `localhost` chỉ được dùng khi chạy dev server (`npm run dev` hoặc `npm run dev:fullstack`). Bản build chạy REAL khi trỏ tới Backend **HTTPS có tên miền** (ví dụ Render).
+
+## Deploy lên Internet (Firebase Hosting + Render Free)
+
+Frontend lên Firebase Hosting (Spark), Backend FastAPI lên Render Free Web Service, đều REAL. Hướng dẫn từng bước: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+```bash
+cp env.production.example .env.production.local   # điền giá trị PUBLIC
+npm run build:deploy                               # kiểm tra cấu hình -> build -> kiểm tra dist/
+npm run deploy:hosting -- --project <project-id>   # bắt buộc --project, từ chối project chính thức của nhóm
+```
 
 ## Image Editor (chỉnh sửa ảnh)
 
@@ -73,7 +83,7 @@ Mở mục **Chỉnh sửa ảnh** trên sidebar, hoặc bấm nút **Chỉnh s�
 | Lệnh | Ý nghĩa |
 |---|---|
 | `npm run lint` · `npm run build` | Frontend |
-| `node tests/smoke/<suite>.mjs .` | 14 smoke suite Frontend, gồm `editor-smoke.mjs` của Image Editor (không cần cloud) |
+| `node tests/smoke/<suite>.mjs .` | 15 smoke suite Frontend, gồm `editor-smoke.mjs` của Image Editor và `deploy-smoke.mjs` của cấu hình deploy (không cần cloud) |
 | `cd backend && python -m pytest tests` | Backend (auth, Firestore, Cloudinary đều giả) |
 | `python backend/tests/offline_server.py --port 8765` + `node tests/integration/fe-be-offline.mjs . http://127.0.0.1:8765` | Tích hợp FE↔BE qua HTTP, không cloud |
 
@@ -83,7 +93,7 @@ Checklist kiểm thử thủ công cho cả nhóm: [docs/TESTING_CHECKLIST.md](d
 
 - **Không commit** `.env`, `.env.local`, service-account JSON, OAuth client secret, refresh token hay Cloudinary API secret.
   `.gitignore` đã chặn các file này và test `repo-hygiene` sẽ fail nếu chúng bị theo dõi.
-- Biến `VITE_*` được nhúng vào trình duyệt nên chỉ chứa cấu hình công khai. Secret chỉ đặt ở `backend/.env`.
+- Biến `VITE_*` được nhúng vào trình duyệt nên chỉ chứa cấu hình công khai. Secret chỉ đặt ở `backend/.env` (local) hoặc Environment/Secret Files của Render (deploy).
 - Mỗi người dùng credential do nhóm trưởng cấp, không dùng lại khóa cũ đã từng chia sẻ.
 
 Lịch sử thay đổi: [CHANGELOG.md](CHANGELOG.md).

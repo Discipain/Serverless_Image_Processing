@@ -10,7 +10,7 @@ Thông tin ghi kèm: tên người test · ngày · nhánh/commit (`git log -1 -
 - [ ] `npm ci` chạy thành công
 - [ ] `npm run lint` không có lỗi
 - [ ] `npm run build` thành công
-- [ ] 14 smoke suite: `node tests/smoke/<suite>.mjs .` (trừ `h4b4-harness.mjs`, có `editor-smoke.mjs`), tất cả `FAILED: 0`
+- [ ] 15 smoke suite: `node tests/smoke/<suite>.mjs .` (trừ `h4b4-harness.mjs`, có `editor-smoke.mjs`, `deploy-smoke.mjs`), tất cả `FAILED: 0`
 - [ ] `node tests/smoke/repo-hygiene-smoke.mjs .` đạt
 - [ ] Backend: `python -m pytest tests` (thư mục `backend/`) đạt toàn bộ
 - [ ] Tích hợp offline: `python backend/tests/offline_server.py --port 8765`, rồi `node tests/integration/fe-be-offline.mjs . http://127.0.0.1:8765` đạt
