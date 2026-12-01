@@ -206,9 +206,14 @@ npm run verify:production -- --dist dist
 ```
 
 Script mở site bằng Chrome headless và xác nhận các điều kiện sau:
+- Có `/build-info.json` hợp lệ, không DIRTY, trùng `dist/`.
 - Auth chạy `firebase`.
 - Upload, Gallery, Admin, Editor chạy `real`, không có lỗi cấu hình.
 - Bundle đang chạy trùng sha256 với `dist/`.
+
+**`build-info.json`:** `npm run build:deploy` ghi `dist/build-info.json`, và file được phục vụ công khai tại `https://<PROJECT_ID>.web.app/build-info.json`. Nội dung chỉ gồm commit SHA, nhánh, cờ dirty, thời điểm build (UTC), mode, Backend URL và Firebase project ID; không có tên người build, tên máy, đường dẫn hay secret.
+- `build:deploy` **từ chối** khi working tree có thay đổi chưa commit. Thêm `--allow-dirty` chỉ khi build thử; bản đó được đánh dấu `dirty: true` và `deploy:hosting` sẽ **từ chối** deploy.
+- Muốn biết bản đang chạy được build từ đâu: mở `/build-info.json` trên site. Nếu site không có file này, bản đó không được build bằng quy trình chính thức.
 
 Nếu script báo *"website phục vụ bundle KHÔNG có trong dist/"* thì đã có người deploy một bản khác đè lên. **Chỉ một người phụ trách deploy Hosting.** Nếu tự build, chỉ build từ code đã sửa (`release/rc1-clean` từ `69020e8`, hoặc `feat/production-deployment`) bằng `npm run build:deploy`. Không build bằng `npm run build` từ nhánh cũ.
 

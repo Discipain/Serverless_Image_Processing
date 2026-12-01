@@ -10,7 +10,8 @@
 // chỉ in mode / isMock / configError (thông báo đã được ứng dụng thiết kế để không chứa giá trị cấu hình).
 //
 // Đạt khi, với MỌI URL: Auth = firebase; Upload, Gallery, Admin, Editor = real; không module nào isMock hay có configError; trang không hiện
-// "Lỗi cấu hình"; và (nếu có --dist) mọi script /assets/*.js của trang trùng sha256 với file cùng tên trong dist/.
+// "Lỗi cấu hình"; website có /build-info.json hợp lệ (commit, nhánh, thời điểm build, Backend — do npm run build:deploy ghi), không DIRTY;
+// và (nếu có --dist) mọi script /assets/*.js của trang trùng sha256 với dist/ VÀ build-info.json trùng commit + thời điểm build của dist/.
 // Cần Chrome hoặc Edge: đặt CHROME_PATH, hoặc để script tự tìm ở vị trí cài đặt chuẩn. Exit code 0 = đạt, 1 = không đạt, 2 = lỗi môi trường.
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -121,6 +122,18 @@ function sha256(buf) {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
+/** Đọc /build-info.json do npm run build:deploy ghi. Firebase rewrite trả index.html cho file không tồn tại => không phải JSON => null. */
+async function fetchBuildInfo(pageUrl) {
+  try {
+    const res = await fetch(new URL('/build-info.json', pageUrl), { cache: 'no-store' });
+    if (!res.ok) return null;
+    const info = JSON.parse(await res.text());
+    return info && /^[0-9a-f]{40}$/.test(String(info.commit)) ? info : null;
+  } catch {
+    return null;
+  }
+}
+
 async function compareWithDist(scripts, distDir) {
   const problems = [];
   const lines = [];
@@ -186,10 +199,23 @@ async function main() {
         }
       }
       if (CONFIG_ERROR_TEXT.test(data.text ?? '')) problems.push('Trang đang hiển thị thông báo lỗi cấu hình.');
+      const info = await fetchBuildInfo(url);
+      if (info) {
+        console.log(`  build-info: commit ${info.commitShort} (${info.branch}${info.dirty ? ', DIRTY' : ''}) build ${info.builtAt} Backend ${info.apiBaseUrl}`);
+        if (info.dirty) problems.push('build-info.json: bản đang chạy được build từ working tree chưa commit.');
+      } else {
+        problems.push('Website không có build-info.json hợp lệ: bản đang chạy KHÔNG được build bằng npm run build:deploy.');
+      }
       if (opts.dist) {
         const cmp = await compareWithDist(data.scripts ?? [], opts.dist);
         for (const line of cmp.lines) console.log(`  ${line}`);
         problems.push(...cmp.problems);
+        const localInfoPath = path.join(opts.dist, 'build-info.json');
+        const localInfo = fs.existsSync(localInfoPath) ? JSON.parse(fs.readFileSync(localInfoPath, 'utf8')) : null;
+        if (!localInfo) problems.push('dist/ không có build-info.json để đối chiếu.');
+        else if (info && (info.commit !== localInfo.commit || info.builtAt !== localInfo.builtAt)) {
+          problems.push(`build-info.json khác dist/: website commit ${info.commitShort} build ${info.builtAt}, dist/ commit ${localInfo.commitShort} build ${localInfo.builtAt}.`);
+        }
       }
       if (problems.length) {
         failed += 1;
