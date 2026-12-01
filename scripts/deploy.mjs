@@ -3,7 +3,8 @@
 // Hướng dẫn đầy đủ: docs/DEPLOYMENT.md
 //
 //   node scripts/deploy.mjs check                       # kiểm tra .env.production.local (hoặc --mode <m>) trước khi build
-//   node scripts/deploy.mjs build                       # check -> vite build (mode production) -> verify-dist (npm run build:deploy)
+//   node scripts/deploy.mjs build                       # check -> vite build (mode production) -> ghi dist/build-info.json -> verify-dist
+//                                                       # (npm run build:deploy). Từ chối khi working tree có thay đổi chưa commit, trừ --allow-dirty.
 //   node scripts/deploy.mjs verify-dist                 # kiểm tra dist/ sau khi build: đúng Backend HTTPS, không lộ bí mật
 //   node scripts/deploy.mjs hosting --project <id>      # verify-dist rồi `firebase deploy --only hosting --project <id>`
 //
@@ -32,12 +33,13 @@ const { checkRealBackendTarget } = await import(pathToFileURL(path.join(ROOT, 's
 
 function parseArgs(argv) {
   const [command, ...rest] = argv;
-  const opts = { command, mode: 'production', project: null, allowTeamProject: false, envDir: ROOT, distDir: path.join(ROOT, 'dist') };
+  const opts = { command, mode: 'production', project: null, allowTeamProject: false, allowDirty: false, envDir: ROOT, distDir: path.join(ROOT, 'dist') };
   for (let i = 0; i < rest.length; i += 1) {
     const a = rest[i];
     if (a === '--mode') opts.mode = rest[++i] ?? '';
     else if (a === '--project') opts.project = rest[++i] ?? '';
     else if (a === '--allow-team-project') opts.allowTeamProject = true;
+    else if (a === '--allow-dirty') opts.allowDirty = true; // build thử từ working tree có thay đổi chưa commit (ghi dirty: true)
     else if (a === '--env-dir') opts.envDir = path.resolve(rest[++i] ?? ''); // chỉ để kiểm thử (tests/smoke/deploy-smoke.mjs)
     else if (a === '--dist-dir') opts.distDir = path.resolve(rest[++i] ?? ''); // chỉ để kiểm thử
     else throw new Error(`Tham số không hợp lệ: ${a}`);
@@ -97,6 +99,56 @@ async function checkEnv({ mode, allowTeamProject, envDir }) {
   return { errors, env, baseUrl };
 }
 
+// ---------- build-info.json: bản deploy tự khai báo nó được build từ đâu ----------
+// CHỈ thông tin kỹ thuật công khai: commit, nhánh, trạng thái working tree, thời điểm (UTC), mode, Backend URL, Firebase project ID.
+// KHÔNG có tên/email người build, tên máy, đường dẫn, biến môi trường khác hay secret.
+const BUILD_INFO_FILE = 'build-info.json';
+const BUILD_INFO_KEYS = ['schema', 'commit', 'commitShort', 'branch', 'dirty', 'builtAt', 'mode', 'apiBaseUrl', 'firebaseProjectId'];
+
+function git(args) {
+  const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', windowsHide: true });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+
+function readGitState() {
+  const commit = git(['rev-parse', 'HEAD']);
+  if (!commit || !/^[0-9a-f]{40}$/.test(commit)) return null;
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']) || 'HEAD';
+  const status = git(['status', '--porcelain', '--untracked-files=no']);
+  return { commit, branch, dirty: status === null ? true : status.length > 0 };
+}
+
+function makeBuildInfo({ gitState, mode, baseUrl, env }) {
+  return {
+    schema: 1,
+    commit: gitState.commit,
+    commitShort: gitState.commit.slice(0, 7),
+    branch: gitState.branch,
+    dirty: gitState.dirty,
+    builtAt: new Date().toISOString(),
+    mode,
+    apiBaseUrl: baseUrl,
+    firebaseProjectId: env.VITE_FIREBASE_PROJECT_ID?.trim() ?? null,
+  };
+}
+
+/** Kiểm tra build-info.json: đủ khóa, KHÔNG có khóa lạ, commit hợp lệ, Backend trùng cấu hình deploy. */
+function validateBuildInfo(info, { baseUrl, projectId } = {}) {
+  const errors = [];
+  if (!info || typeof info !== 'object' || Array.isArray(info)) return ['build-info.json không phải object JSON.'];
+  const keys = Object.keys(info);
+  const extra = keys.filter((k) => !BUILD_INFO_KEYS.includes(k));
+  const missing = BUILD_INFO_KEYS.filter((k) => !keys.includes(k));
+  if (extra.length) errors.push(`build-info.json có khóa ngoài danh sách cho phép: ${extra.join(', ')}.`);
+  if (missing.length) errors.push(`build-info.json thiếu: ${missing.join(', ')}.`);
+  if (!/^[0-9a-f]{40}$/.test(String(info.commit))) errors.push('build-info.json: commit không phải SHA-1 40 ký tự.');
+  if (typeof info.dirty !== 'boolean') errors.push('build-info.json: dirty phải là boolean.');
+  if (Number.isNaN(Date.parse(info.builtAt))) errors.push('build-info.json: builtAt không phải thời điểm ISO.');
+  if (baseUrl && info.apiBaseUrl !== baseUrl) errors.push('build-info.json: apiBaseUrl khác VITE_API_BASE_URL của cấu hình deploy.');
+  if (projectId && info.firebaseProjectId !== projectId) errors.push('build-info.json: firebaseProjectId khác VITE_FIREBASE_PROJECT_ID.');
+  return errors;
+}
+
 function listFiles(dir) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -121,6 +173,14 @@ function verifyDist({ env, baseUrl }, distDir) {
   if (/https?:\/\/(localhost|127\.0\.0\.1|\[::1\]):\d+/.test(text.replace(/http:\/\/localhost:<cổng>/g, ''))) {
     errors.push('dist/ chứa URL Backend localhost — bản deploy không được trỏ về localhost.');
   }
+  const infoPath = path.join(distDir, BUILD_INFO_FILE);
+  if (!fs.existsSync(infoPath)) {
+    errors.push(`dist/ thiếu ${BUILD_INFO_FILE} — chỉ deploy bản build bằng: npm run build:deploy`);
+  } else {
+    let info = null;
+    try { info = JSON.parse(fs.readFileSync(infoPath, 'utf8')); } catch { errors.push(`${BUILD_INFO_FILE} không phải JSON hợp lệ.`); }
+    if (info) errors.push(...validateBuildInfo(info, { baseUrl, projectId }));
+  }
   return errors;
 }
 
@@ -140,9 +200,16 @@ async function main() {
     return;
   }
   if (opts.command === 'build') {
-    console.log(`✓ Cấu hình deploy hợp lệ (mode "${opts.mode}"). Đang build vào ${path.relative(ROOT, opts.distDir) || '.'}/ ...`);
+    const gitState = readGitState();
+    if (!gitState) fail('Không đọc được commit Git.', ['build:deploy phải chạy trong repo Git để ghi commit vào build-info.json.']);
+    if (gitState.dirty && !opts.allowDirty) {
+      fail('Working tree có thay đổi chưa commit.', ['Bản deploy phải build từ commit đã push (để build-info.json chỉ đúng mã nguồn). Commit/stash rồi chạy lại, hoặc --allow-dirty để build thử.']);
+    }
+    console.log(`✓ Cấu hình deploy hợp lệ (mode "${opts.mode}"). Build commit ${gitState.commit.slice(0, 7)} (${gitState.branch}${gitState.dirty ? ', DIRTY' : ''}) vào ${path.relative(ROOT, opts.distDir) || '.'}/ ...`);
     const { build } = await import('vite');
     await build({ root: ROOT, mode: opts.mode, envDir: opts.envDir, build: { outDir: opts.distDir, emptyOutDir: true, sourcemap: false } });
+    const info = makeBuildInfo({ gitState, mode: opts.mode, baseUrl: checked.baseUrl, env: checked.env });
+    fs.writeFileSync(path.join(opts.distDir, BUILD_INFO_FILE), `${JSON.stringify(info, null, 2)}\n`);
   }
 
   const distErrors = verifyDist(checked, opts.distDir);
@@ -162,6 +229,9 @@ async function main() {
   if (opts.project !== checked.env.VITE_FIREBASE_PROJECT_ID?.trim()) {
     console.warn('! Hosting project khác VITE_FIREBASE_PROJECT_ID: nhớ thêm tên miền Hosting vào Firebase Auth > Settings > Authorized domains của project xác thực.');
   }
+  const info = JSON.parse(fs.readFileSync(path.join(opts.distDir, BUILD_INFO_FILE), 'utf8'));
+  if (info.dirty) fail('Từ chối deploy bản build DIRTY.', ['dist/ được build từ working tree chưa commit. Commit rồi chạy lại npm run build:deploy.']);
+  console.log(`→ Deploy commit ${info.commitShort} (${info.branch}), build lúc ${info.builtAt}, Backend ${info.apiBaseUrl}`);
   console.log(`→ firebase deploy --only hosting --project ${opts.project}`);
   const r = spawnSync('firebase', ['deploy', '--only', 'hosting', '--project', opts.project], { cwd: ROOT, stdio: 'inherit', shell: IS_WIN });
   if (r.error) fail('Không chạy được Firebase CLI.', [`${r.error.message}. Cài: npm install -g firebase-tools, rồi firebase login.`]);

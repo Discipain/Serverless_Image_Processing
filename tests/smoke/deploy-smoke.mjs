@@ -70,16 +70,32 @@ function envDir(over = {}) {
   fs.writeFileSync(path.join(dir, '.env.production'), `${text}\n`);
   return dir;
 }
-function distDir(extraJs = '', { map = false } = {}) {
+const GOOD_INFO = {
+  schema: 1, commit: 'a'.repeat(40), commitShort: 'aaaaaaa', branch: 'main', dirty: false, builtAt: '2026-12-01T00:00:00.000Z',
+  mode: 'production', apiBaseUrl: GOOD.VITE_API_BASE_URL, firebaseProjectId: GOOD.VITE_FIREBASE_PROJECT_ID,
+};
+function distDir(extraJs = '', { map = false, info = GOOD_INFO } = {}) {
   const dir = path.join(tmp, `dist-${(caseNo += 1)}`);
   fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><div id="root"></div>');
   fs.writeFileSync(path.join(dir, 'assets', 'index-abc.js'), `const a="${GOOD.VITE_API_BASE_URL}";const p="${GOOD.VITE_FIREBASE_PROJECT_ID}";${extraJs}`);
   if (map) fs.writeFileSync(path.join(dir, 'assets', 'index-abc.js.map'), '{}');
+  if (info) fs.writeFileSync(path.join(dir, 'build-info.json'), typeof info === 'string' ? info : JSON.stringify(info));
   return dir;
 }
+// PATH của tiến trình con CHỈ chứa thư mục có `git` (build-info.json cần commit) và KHÔNG BAO GIỜ chứa Firebase CLI:
+// không ca kiểm thử nào có thể vô tình deploy thật.
+const PATH_KEY = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+const exe = (dir, name) => ['', '.exe', '.cmd', '.bat'].some((ext) => fs.existsSync(path.join(dir, name + ext)));
+const gitDir = (process.env[PATH_KEY] ?? '').split(path.delimiter).find((d) => d && exe(d, 'git')) ?? '';
+if (gitDir && exe(gitDir, 'firebase')) {
+  console.error('Thư mục chứa git cũng chứa Firebase CLI — dừng để tránh deploy ngoài ý muốn.');
+  process.exit(2);
+}
 function run(args) {
-  const r = spawnSync(process.execPath, [path.join(root, 'scripts/deploy.mjs'), ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, PATH: '' } });
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
+  env[PATH_KEY] = gitDir;
+  const r = spawnSync(process.execPath, [path.join(root, 'scripts/deploy.mjs'), ...args], { cwd: root, encoding: 'utf8', env });
   return { code: r.status, out: `${r.stdout}\n${r.stderr}` };
 }
 const ok = (label, r) => check(`deploy/${label} -> thành công`, r.code === 0, r.out.trim().split('\n').slice(-4).join(' | '));
@@ -112,15 +128,37 @@ bad('verify-dist có "private_key":', run(['verify-dist', '--env-dir', env0, '--
 bad('verify-dist có Backend localhost', run(['verify-dist', '--env-dir', env0, '--dist-dir', distDir('const b="http://127.0.0.1:8000";')]), /localhost/);
 bad('verify-dist có source map', run(['verify-dist', '--env-dir', env0, '--dist-dir', distDir('', { map: true })]), /source map/);
 bad('verify-dist build từ .env khác', run(['verify-dist', '--env-dir', envDir({ VITE_API_BASE_URL: 'https://khac.example.com' }), '--dist-dir', distDir()]), /VITE_API_BASE_URL/);
+bad('verify-dist thiếu build-info.json (build không qua build:deploy)', run(['verify-dist', '--env-dir', env0, '--dist-dir', distDir('', { info: null })]), /build-info\.json/);
+bad('verify-dist build-info.json không phải JSON', run(['verify-dist', '--env-dir', env0, '--dist-dir', distDir('', { info: '<!doctype html>' })]), /JSON/);
+bad('verify-dist build-info có khóa lạ (thông tin cá nhân)', run(['verify-dist', '--env-dir', env0, '--dist-dir', distDir('', { info: { ...GOOD_INFO, builtBy: 'someone' } })]), /khóa ngoài danh sách/);
+bad('verify-dist build-info commit sai', run(['verify-dist', '--env-dir', env0, '--dist-dir', distDir('', { info: { ...GOOD_INFO, commit: 'abc' } })]), /commit/);
+bad('verify-dist build-info Backend khác cấu hình', run(['verify-dist', '--env-dir', env0, '--dist-dir', distDir('', { info: { ...GOOD_INFO, apiBaseUrl: 'https://khac.example.com' } })]), /apiBaseUrl/);
+bad('hosting từ chối bản build DIRTY', run(['hosting', '--project', 'demo-deploy-smoke', '--env-dir', env0, '--dist-dir', distDir('', { info: { ...GOOD_INFO, dirty: true } })]), /DIRTY/);
 
 // build THẬT (Vite) vào thư mục tạm: bundle production chứa Backend HTTPS, DEV=false, không có URL localhost Backend.
 const builtDir = path.join(tmp, 'built');
-const built = run(['build', '--env-dir', env0, '--dist-dir', builtDir]);
-ok('build (check -> vite build -> verify-dist)', built);
+const gitOut = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim();
+const treeDirty = gitOut(['status', '--porcelain', '--untracked-files=no']).length > 0;
+if (treeDirty) {
+  // Working tree đang có thay đổi chưa commit: build chính thức phải từ chối (không ghi commit sai lệch vào build-info.json).
+  bad('build từ working tree chưa commit (không --allow-dirty)', run(['build', '--env-dir', env0, '--dist-dir', path.join(tmp, 'built-dirty')]), /chưa commit/);
+}
+const built = run(['build', '--allow-dirty', '--env-dir', env0, '--dist-dir', builtDir]);
+ok('build (check -> vite build -> build-info.json -> verify-dist)', built);
 if (built.code === 0) {
   const js = fs.readdirSync(path.join(builtDir, 'assets')).filter((f) => f.endsWith('.js')).map((f) => fs.readFileSync(path.join(builtDir, 'assets', f), 'utf8')).join('\n');
   check('build/bundle chứa VITE_API_BASE_URL HTTPS và DEV=false', js.includes(GOOD.VITE_API_BASE_URL) && /DEV:!1/.test(js));
   check('build/bundle không chứa http://localhost:8000', !js.includes('http://localhost:8000'));
+  const infoText = fs.readFileSync(path.join(builtDir, 'build-info.json'), 'utf8');
+  const info = JSON.parse(infoText);
+  check('build-info/đúng tập khóa', JSON.stringify(Object.keys(info)) === JSON.stringify(Object.keys(GOOD_INFO)), Object.keys(info).join(','));
+  check('build-info/commit = HEAD, commitShort, branch', info.commit === gitOut(['rev-parse', 'HEAD']) && info.commitShort === info.commit.slice(0, 7) && info.branch === (gitOut(['rev-parse', '--abbrev-ref', 'HEAD']) || 'HEAD'));
+  check('build-info/dirty phản ánh working tree', info.dirty === treeDirty);
+  check('build-info/Backend + project + mode đúng cấu hình', info.apiBaseUrl === GOOD.VITE_API_BASE_URL && info.firebaseProjectId === GOOD.VITE_FIREBASE_PROJECT_ID && info.mode === 'production');
+  check('build-info/builtAt là thời điểm ISO UTC gần đây', /Z$/.test(info.builtAt) && Math.abs(Date.now() - Date.parse(info.builtAt)) < 10 * 60_000);
+  const user = os.userInfo().username;
+  check('build-info/không chứa thông tin cá nhân (user, máy, đường dẫn, email) hay API key',
+    !infoText.includes(os.hostname()) && !(user && infoText.includes(user)) && !infoText.includes(root) && !/@/.test(infoText) && !infoText.includes(GOOD.VITE_FIREBASE_API_KEY));
 }
 const teamBuildDir = path.join(tmp, 'built-team');
 bad('build project nhóm thiếu --allow-team-project (dừng TRƯỚC khi build)', run(['build', '--env-dir', envDir({ VITE_FIREBASE_PROJECT_ID: TEAM }), '--dist-dir', teamBuildDir]), /CHÍNH THỨC/);

@@ -87,6 +87,8 @@ Mở mục **Chỉnh sửa ảnh** trên sidebar, hoặc bấm nút **Chỉnh s�
 | `cd backend && python -m pytest tests` | Backend (auth, Firestore, Cloudinary đều giả) |
 | `python backend/tests/offline_server.py --port 8765` + `node tests/integration/fe-be-offline.mjs . http://127.0.0.1:8765` | Tích hợp FE↔BE qua HTTP, không cloud |
 
+Sau khi deploy: `npm run verify:production -- --dist dist` (Chrome headless, xác nhận runtime REAL và hash bundle, xem [tests/README.md](tests/README.md)).
+
 Checklist kiểm thử thủ công cho cả nhóm: [docs/TESTING_CHECKLIST.md](docs/TESTING_CHECKLIST.md). Kịch bản E2E REAL: [docs/REAL_MODE_E2E.md](docs/REAL_MODE_E2E.md).
 
 ## Bảo mật

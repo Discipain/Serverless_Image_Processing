@@ -10,6 +10,7 @@ tests/
             int3c1-provider-smoke.mjs, h4b4-signed-upload-smoke.mjs (+ h4b4-harness.mjs: Backend/Cloudinary/auth GIẢ dùng chung), h4b5-upload-mode-smoke.mjs,
             int4-delete-smoke.mjs, upload-gallery-sync-smoke.mjs, admin-stats-smoke.mjs, deploy-smoke.mjs, repo-hygiene-smoke.mjs
   integration/ fe-be-offline.mjs   (FE <-> BE qua HTTP thật, Backend offline: backend/tests/offline_server.py)
+  e2e/      production-runtime-probe.mjs   (kiểm tra RUNTIME bản deploy bằng Chrome headless, xem mục e2e/ bên dưới)
 ```
 
 ## manual/ — trang kiểm thử thủ công H2 (Cloudinary)
@@ -39,8 +40,8 @@ test là chuỗi giả. Không gọi Cloudinary, Backend hay Firebase thật.
 | `h4b5-upload-mode-smoke.mjs` | H4B-5: chọn MOCK/REAL theo `VITE_UPLOAD_MODE` (bảng điều kiện), thiếu Provider, `uploadFlowController` (single-flight, retry thủ công, Retry-After, bắt đầu lại, hủy, đổi UID/đăng xuất/đăng nhập lại, response muộn), giao diện (SSR), Gallery không bị ảnh hưởng, không rò chữ ký/token | `PASSED: 280`, `FAILED: 0` |
 | `int4-delete-smoke.mjs` | INT-4: xóa ảnh `DELETE /images/{imageId}` (CONTRACT signed mục 7): request (Bearer, không body/uid, 401 làm mới token 1 lần), bảng lỗi 400/401/403/404/503/mạng, MOCK Backend, hộp thoại xác nhận + single-flight + response muộn (`imageDeleteController`), gỡ ảnh khỏi lưới không reload (`removeItem`), giao diện (SSR) | `PASSED: 111`, `FAILED: 0` |
 | `upload-gallery-sync-smoke.mjs` | Regression MOCK Upload → Gallery: ảnh upload DONE vào kho dùng chung (`sessionMockImageStore`) đúng chủ sở hữu, xuất hiện trong Gallery, xem chi tiết, Dashboard tính từ cùng nguồn, xóa (chỉ ảnh tải lên trong phiên) cập nhật lại; ảnh xem trước từ blob đã nén (object URL), giải phóng khi xóa / `clearUploads`; lỗi confirm/không owner => không ghi; nối dây trong `main.jsx`; giao diện SSR: thẻ MOCK tải lên render `<img src="blob:…">` + nhãn MOCK, REAL không bao giờ nhận `blob:`; Light Mode (không có `prefers-color-scheme: dark`, có `<meta name="color-scheme" content="light">`); render THẬT `MockImageDetailBody` (3 phiên bản từ blob, ảnh mẫu không preview, deep link/F5), `ErrorBoundary` bọc trang, cổng ESLint `no-undef` | `PASSED: 60`, `FAILED: 0` |
-| `admin-stats-smoke.mjs` | Admin Dashboard (CONTRACT mục 0.2 + 8): đọc custom claim `admin` (chỉ đúng boolean `true`; Firebase `getIdTokenResult`, MOCK, cấu hình lỗi), máy trạng thái quyền của AuthProvider (bỏ kết quả của uid khác/lượt cũ), mapper `/admin/stats` fail-closed, client `GET /admin/stats?window=24h` (Bearer, không uid, 401 làm mới token 1 lần, 403/404/400/5xx/mạng/JSON sai/hủy, không rò token), MOCK cùng công thức Backend (24h, mọi chủ sở hữu, avg/p95 nearest-rank, savedPercent theo tổng dung lượng), composition MOCK/REAL/invalid, giao diện SSR (AdminRoute, sidebar, trang thống kê mọi trạng thái), đã bỏ công cụ sao chép ID token | `PASSED: 126`, `FAILED: 0` |
-| `deploy-smoke.mjs` | Deploy: chính sách Backend cho bản build (`backendTarget.js`: localhost chỉ khi dev, từ xa bắt buộc https + tên miền), `scripts/deploy.mjs` (check / verify-dist / hosting từ chối MOCK, localhost, IP, preset unsigned, biến VITE bí mật, project chính thức của nhóm, thiếu `--project`), `firebase.json` (dist + rewrite React Router + header bảo mật), `render.yaml` (Free, `$PORT`, `/health`, secret `sync: false`, Secret File) | `PASSED: 126`, `FAILED: 0` |
+| `admin-stats-smoke.mjs` | Admin Dashboard (CONTRACT mục 0.2 + 8): đọc custom claim `admin` (chỉ đúng boolean `true`; Firebase `getIdTokenResult`, MOCK, cấu hình lỗi), máy trạng thái quyền của AuthProvider (bỏ kết quả của uid khác/lượt cũ), mapper `/admin/stats` fail-closed, client `GET /admin/stats?window=24h` (Bearer, không uid, 401 làm mới token 1 lần, 403/404/400/5xx/mạng/JSON sai/hủy, không rò token), MOCK cùng công thức Backend (24h, mọi chủ sở hữu, avg/p95 nearest-rank, savedPercent theo tổng dung lượng), composition MOCK/REAL/invalid, giao diện SSR (AdminRoute, sidebar, trang thống kê mọi trạng thái), đã bỏ công cụ sao chép ID token | `PASSED: 153`, `FAILED: 0` |
+| `deploy-smoke.mjs` | Deploy: chính sách Backend cho bản build (`backendTarget.js`: localhost chỉ khi dev, từ xa bắt buộc https + tên miền), `scripts/deploy.mjs` (check / verify-dist / hosting từ chối MOCK, localhost, IP, preset unsigned, biến VITE bí mật, project chính thức của nhóm, thiếu `--project`), `firebase.json` (dist + rewrite React Router + header bảo mật), `render.yaml` (Free, `$PORT`, `/health`, secret `sync: false`, Secret File), `build-info.json` (đúng tập khóa, commit = HEAD, không thông tin cá nhân; thiếu/khóa lạ/DIRTY => dừng) | `PASSED: 153`, `FAILED: 0` |
 | `repo-hygiene-smoke.mjs` | Vệ sinh repo (chỉ đọc, dùng `git`): `.gitignore` chặn `.env*`, credentials/service-account/client secret/OAuth token/PEM; không file credentials nào được theo dõi; không file nào chứa private key/refresh token/client secret. Chạy được trên repo Backend: `node <repo FE>/tests/smoke/repo-hygiene-smoke.mjs .` | `PASSED: 20`, `FAILED: 0` |
 
 `int3a-gallery-smoke.mjs` dùng "Backend giả" mô phỏng ngữ nghĩa Backend thật (uid từ token, cursor mờ, JSON dạng Firestore) và
@@ -103,3 +104,22 @@ Tham số cuối `.` là thư mục gốc dự án. Mã thoát 0 và dòng `FAIL
 Cloudinary key/secret rỗng, chỉ 127.0.0.1) bằng composition root + backendClient thật của Frontend: `/admin/stats` (admin/không admin/token sai/
 window lạ), Gallery (`GET /images`, `GET /images/{id}`, 403/404), DELETE (403/404/503 không gọi cloud), CORS preflight, API đã retire (410).
 Kết quả mong đợi `PASSED: 26`, `FAILED: 0`. **Không phải E2E thật** (không Google login/Firestore/Cloudinary) — xem `docs/REAL_MODE_E2E.md`.
+
+## e2e/ — kiểm tra runtime bản deploy (Chrome headless)
+
+`production-runtime-probe.mjs` mở website bằng Chrome/Edge headless (đặt `CHROME_PATH`, hoặc để script tự tìm ở vị trí cài đặt chuẩn).
+Script đọc giá trị mà các Provider **thực sự nhận khi chạy**, nên kiểm tra được nhiều hơn HTTP 200. Không cần đăng nhập, không gọi Backend, không đọc token hay storage.
+
+```bash
+npm run verify:production -- --dist dist          # mặc định: .web.app và .firebaseapp.com của project nhóm
+node tests/e2e/production-runtime-probe.mjs http://localhost:4173/ --dist dist   # bản vite preview
+```
+
+Script **đạt** khi mọi URL thỏa đủ các điều kiện:
+- Auth chạy `firebase`; Upload, Gallery, Admin, Editor chạy `real`.
+- Không module nào ở MOCK hay báo `configError`, và trang không hiện "Lỗi cấu hình".
+- Website có `/build-info.json` hợp lệ (do `npm run build:deploy` ghi), không DIRTY. Script in commit, nhánh, thời điểm build và Backend của bản đang chạy.
+- Nếu có `--dist`: mọi script `/assets/*.js` mà trang tải có sha256 trùng file cùng tên trong `dist/`. `build-info.json` trên website cũng phải trùng commit và thời điểm build của `dist/`. Nếu website phục vụ một bundle không có trong `dist/`, script báo ngay (dấu hiệu có người deploy bản khác).
+
+Mã thoát: 0 = đạt, 1 = không đạt, 2 = thiếu trình duyệt hoặc lỗi môi trường.
+

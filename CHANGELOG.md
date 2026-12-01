@@ -19,6 +19,8 @@
   - `npm run build:deploy` chạy kiểm tra cấu hình → build → kiểm tra `dist/` (không có bí mật, không có source map, không trỏ Backend localhost).
   - `npm run deploy:hosting -- --project <id>` từ chối project nhóm nếu thiếu `--allow-team-project`.
 - Tài liệu: `docs/DEPLOYMENT.md`. Lệnh `npm run dev:fullstack` giữ nguyên.
+- `npm run verify:production` (`tests/e2e/production-runtime-probe.mjs`) kiểm tra runtime thật bằng Chrome headless, đối chiếu hash bundle với `dist/`.
+- `dist/build-info.json` ghi commit, nhánh, dirty, thời điểm build, Backend và project. `build:deploy` từ chối working tree chưa commit; `deploy:hosting` từ chối bản DIRTY; probe đọc và đối chiếu file này.
 
 ## [Chưa phát hành] — nhánh `feat/image-editor`
 
