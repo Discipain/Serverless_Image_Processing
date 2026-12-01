@@ -11,7 +11,7 @@ import { Icon } from '../components/common/Icon';
 
 // Trang Upload có BA chế độ do composition root quyết định (services.mode), không bao giờ tự đoán hay fallback:
 //   'mock'    — H4A: nén thật cục bộ; upload và confirm giả lập. Không gọi Cloudinary/FastAPI thật, không ghi Firestore. MẶC ĐỊNH.
-//   'real'    — H4B-5: Signed Upload (authorize -> upload có chữ ký -> confirm) với Backend localhost; chỉ khi VITE_UPLOAD_MODE=real đủ điều kiện.
+//   'real'    — H4B-5: Signed Upload (authorize -> upload có chữ ký -> confirm) với Backend thật (localhost khi dev, HTTPS khi deploy); chỉ khi VITE_UPLOAD_MODE=real đủ điều kiện.
 //   'invalid' — cấu hình sai: hiện lỗi cấu hình, KHÔNG có vùng chọn ảnh, KHÔNG MOCK, KHÔNG upload không ký, không request nào.
 export function UploadPage() {
   const services = useUploadServices();

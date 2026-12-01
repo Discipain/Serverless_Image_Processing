@@ -8,7 +8,10 @@
     "dev:fullstack": "node scripts/dev-fullstack.mjs",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "build:deploy": "node scripts/deploy.mjs build",
+    "deploy:check": "node scripts/deploy.mjs check",
+    "deploy:hosting": "node scripts/deploy.mjs hosting"
   },
   "dependencies": {
     "browser-image-compression": "^2.0.2",

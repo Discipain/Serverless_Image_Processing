@@ -1,5 +1,25 @@
 # Changelog
 
+## [Chưa phát hành] — nhánh `feat/production-deployment`
+
+### Sửa lỗi production: REAL trong bản build
+- Bản build bị khóa ở lỗi "Gallery REAL chỉ chạy trong môi trường development". Upload, Gallery, Admin và Editor nay dùng chung một chính sách
+  `checkRealBackendTarget` (`src/infrastructure/api/backendTarget.js`):
+  - Backend `localhost` chỉ được dùng khi `npm run dev`.
+  - Backend từ xa phải dùng **https + tên miền** (không dùng IP, không dùng http); khi đó REAL chạy được trong bản build.
+- Vẫn fail closed: thiếu hoặc sai cấu hình thì hiện lỗi cấu hình, không chuyển sang MOCK, không upload unsigned. Không đổi CONTRACT hay API.
+
+### Deploy
+- `render.yaml`: Render Blueprint cho Backend.
+  - Gói Free, `uvicorn` chạy trên `$PORT`, health check `/health`, không auto deploy.
+  - Service account được nạp qua Secret File `/etc/secrets/firebase-admin.json`; Cloudinary key và secret khai báo `sync: false`.
+  - CORS chỉ gồm Hosting của nhóm (https) và Vite dev localhost.
+- `firebase.json`: thêm header `no-cache` và header bảo mật. Rewrite React Router giữ nguyên.
+- `env.production.example` và `scripts/deploy.mjs`:
+  - `npm run build:deploy` chạy kiểm tra cấu hình → build → kiểm tra `dist/` (không có bí mật, không có source map, không trỏ Backend localhost).
+  - `npm run deploy:hosting -- --project <id>` từ chối project nhóm nếu thiếu `--allow-team-project`.
+- Tài liệu: `docs/DEPLOYMENT.md`. Lệnh `npm run dev:fullstack` giữ nguyên.
+
 ## [Chưa phát hành] — nhánh `feat/image-editor`
 
 ### Image Editor

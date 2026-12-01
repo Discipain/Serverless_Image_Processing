@@ -4,10 +4,10 @@
 //                                       VITE_CLOUDINARY_*) bị BỎ QUA: có .env.local đầy đủ cũng KHÔNG tự bật REAL.
 //   VITE_UPLOAD_MODE=real            -> REAL, nhưng CHỈ khi đồng thời thỏa TẤT CẢ:
 //        1. VITE_BACKEND_MODE=real và VITE_API_BASE_URL hợp lệ (readBackendConfig);
-//        2. Backend ở loopback (localhost / 127.0.0.1 / [::1]) — giai đoạn phát triển, chưa hỗ trợ Backend từ xa;
-//        3. môi trường development (npm run dev), không phải bản build production;
-//        4. Firebase Authentication THẬT (authServices.mode === 'firebase') có getIdToken và observeAuthState;
-//        5. VITE_CLOUDINARY_CLOUD_NAME hợp lệ (giá trị PUBLIC; REAL KHÔNG đọc VITE_CLOUDINARY_UPLOAD_PRESET).
+//        2. Backend hợp lệ theo checkRealBackendTarget (infrastructure/api/backendTarget.js):
+//           Backend localhost CHỈ khi development (npm run dev); Backend từ xa BẮT BUỘC https + tên miền (dùng được ở bản build production);
+//        3. Firebase Authentication THẬT (authServices.mode === 'firebase') có getIdToken và observeAuthState;
+//        4. VITE_CLOUDINARY_CLOUD_NAME hợp lệ (giá trị PUBLIC; REAL KHÔNG đọc VITE_CLOUDINARY_UPLOAD_PRESET).
 //      Thiếu một điều kiện => mode 'invalid' kèm configError (liệt kê TÊN biến/điều kiện, không in giá trị).
 //   giá trị khác của VITE_UPLOAD_MODE -> 'invalid'.
 //
@@ -17,6 +17,7 @@
 // đều truyền được từ test; auth giả CHỈ vào được qua tham số `authServices` do harness truyền tường minh.
 
 import { readBackendConfig, BACKEND_MODE } from '../infrastructure/api/backendConfig';
+import { checkRealBackendTarget } from '../infrastructure/api/backendTarget';
 import { readCloudinaryConfig } from '../infrastructure/cloudinary/cloudinaryConfig';
 import { CLOUD_NAME_PATTERN } from '../domain/models/uploadAuthorization';
 import {
@@ -30,7 +31,6 @@ import { createSignedUploadServices } from './createSignedUploadServices';
 
 export { UPLOAD_ENV, UPLOAD_MODE };
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const NO_SCENARIOS = Object.freeze([]);
 const NO_SCENARIO_CONTROL = Object.freeze({ get: () => 'normal', set: () => {} });
 
@@ -39,7 +39,7 @@ const invalid = (problems, missing = []) => ({
   backendConfig: null,
   cloudName: null,
   configError: {
-    message: `Upload REAL chưa dùng được: ${problems.join(' ')} Hãy sửa cấu hình rồi khởi động lại "npm run dev", hoặc bỏ ${UPLOAD_ENV.mode} để dùng MOCK.`,
+    message: `Upload REAL chưa dùng được: ${problems.join(' ')} Hãy sửa cấu hình rồi khởi động lại "npm run dev" (hoặc build lại), hoặc bỏ ${UPLOAD_ENV.mode} để dùng MOCK.`,
     missing,
   },
 });
@@ -61,21 +61,13 @@ export function resolveUploadConfig({ env, isDev, authMode, hasIdToken, hasObser
     problems.push(
       backendConfig.mode === BACKEND_MODE.INVALID
         ? `Cấu hình Backend sai: ${backendConfig.configError.message}`
-        : 'Cần VITE_BACKEND_MODE=real và VITE_API_BASE_URL (Backend localhost).',
+        : 'Cần VITE_BACKEND_MODE=real và VITE_API_BASE_URL (Backend localhost khi dev, hoặc Backend HTTPS).',
     );
     missing.push('VITE_BACKEND_MODE', 'VITE_API_BASE_URL');
   } else {
-    let hostname;
-    try {
-      hostname = new URL(backendConfig.baseUrl).hostname;
-    } catch {
-      hostname = undefined;
-    }
-    if (!LOCAL_HOSTS.has(hostname)) {
-      problems.push('Giai đoạn phát triển chỉ hỗ trợ Backend localhost (localhost, 127.0.0.1 hoặc [::1]); VITE_API_BASE_URL đang trỏ nơi khác.');
-    }
+    const targetProblem = checkRealBackendTarget({ baseUrl: backendConfig.baseUrl, isDev });
+    if (targetProblem) problems.push(targetProblem);
   }
-  if (isDev !== true) problems.push('Upload REAL chỉ chạy trong môi trường development (npm run dev), không chạy trong bản build.');
   if (authMode !== 'firebase') {
     problems.push(`Cần Firebase Authentication thật (điền đủ VITE_FIREBASE_*); chế độ xác thực hiện tại là "${String(authMode ?? 'không rõ')}".`);
   } else if (!hasIdToken || !hasObserveAuth) {

@@ -2,8 +2,8 @@
 //
 // Chế độ ĐI THEO Gallery (VITE_GALLERY_MODE, xem createGalleryServices.js) vì cùng là "đọc dữ liệu từ Backend":
 //   mock    -> thống kê tính từ kho MOCK dùng chung (không mạng, không token). Mọi số liệu gắn nhãn MOCK.
-//   real    -> Backend thật qua backendClient (Bearer token), cùng điều kiện REAL của Gallery (Backend localhost, npm run dev,
-//              Firebase Authentication thật). Quyền admin do Backend quyết định (403).
+//   real    -> Backend thật qua backendClient (Bearer token), cùng điều kiện REAL của Gallery (Backend localhost khi npm run dev,
+//              hoặc Backend HTTPS từ xa; Firebase Authentication thật). Quyền admin do Backend quyết định (403).
 //   invalid -> lỗi cấu hình, KHÔNG fallback MOCK.
 // Không gọi mạng khi khởi tạo. Dependency Injection: env, isDev, authServices, fetchImpl, mockStore, now đều truyền được từ test.
 

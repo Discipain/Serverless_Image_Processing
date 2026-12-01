@@ -1,0 +1,46 @@
+# Render Blueprint — Backend FastAPI (Render Free Web Service). Hướng dẫn đầy đủ: docs/DEPLOYMENT.md
+#
+# KHÔNG đặt giá trị bí mật trong file này. Mọi biến `sync: false` được Render HỎI khi tạo Blueprint lần đầu (nhập trên Dashboard),
+# không lưu trong Git. Service account JSON của Firebase Admin được tải lên dưới dạng SECRET FILE tên `firebase-admin.json`
+# (Render mount tại /etc/secrets/firebase-admin.json, chỉ đọc, không nằm trong repo).
+#
+# Gói Free: không phát sinh phí; service ngủ sau ~15 phút không có request, request đầu tiên sau đó mất ~30-60 giây để khởi động lại.
+services:
+  - type: web
+    name: serverless-image-api
+    runtime: python
+    plan: free
+    region: singapore # gần Firestore asia-southeast1
+    rootDir: backend
+    branch: feat/production-deployment
+    autoDeploy: false # chỉ deploy khi bấm "Manual Deploy" (tránh deploy ngoài ý muốn khi push)
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      # ---- Firestore + Firebase Admin (verify ID token) ----
+      - key: IMAGE_STORE
+        value: firestore
+      - key: FIREBASE_PROJECT_ID
+        value: image-processing-project-ea23d # công khai; phải trùng VITE_FIREBASE_PROJECT_ID của Frontend và project của service account
+      - key: FIREBASE_CREDENTIALS_FILE
+        value: /etc/secrets/firebase-admin.json # Secret File, xem docs/DEPLOYMENT.md
+      # ---- Cloudinary Signed Upload (luồng duy nhất; thiếu/sai => 503 fail closed, không bao giờ unsigned) ----
+      - key: CLOUDINARY_CONFIRM_MODE
+        value: signed
+      - key: CLOUDINARY_SIGNED_UPLOAD_ENABLED
+        value: "true"
+      - key: CLOUDINARY_CLOUD_NAME
+        value: zftcbu1g # công khai, phải trùng VITE_CLOUDINARY_CLOUD_NAME
+      - key: CLOUDINARY_API_KEY
+        sync: false # BÍ MẬT — key MỚI, không dùng key cũ đã lộ
+      - key: CLOUDINARY_API_SECRET
+        sync: false # BÍ MẬT — secret MỚI, không dùng secret cũ đã lộ
+      - key: UPLOAD_ENVIRONMENT
+        value: prod # [a-z0-9-], tối đa 20 ký tự; nằm trong public_id (hybrid/prod/<imageId>/...)
+      # ---- CORS: danh sách TƯỜNG MINH, không wildcard (sai định dạng => Backend không khởi động) ----
+      # Firebase Hosting của nhóm (https) + Vite dev cục bộ (http://localhost:5173, http://127.0.0.1:5173) để dev gọi được Backend online.
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://image-processing-project-ea23d.web.app,https://image-processing-project-ea23d.firebaseapp.com,http://localhost:5173,http://127.0.0.1:5173

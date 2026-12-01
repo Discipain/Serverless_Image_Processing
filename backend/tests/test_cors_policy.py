@@ -109,6 +109,47 @@ def test_explicitly_configured_origin_is_allowed_and_defaults_are_replaced():
     assert result == {"https://app.example.test:8443": "https://app.example.test:8443", LOCALHOST: None, LOOPBACK_IP: None}
 
 
+def test_render_yaml_cors_value_is_valid_and_exact():
+    # render.yaml (Backend production) phải qua đúng bộ kiểm tra CORS của Backend: chỉ Hosting của nhóm (https) + Vite dev localhost, không wildcard.
+    yaml = pytest.importorskip("yaml")
+    blueprint = yaml.safe_load((BACKEND_DIR.parent / "render.yaml").read_text(encoding="utf-8"))
+    env = {e["key"]: e for e in blueprint["services"][0]["envVars"]}
+    origins = parse_cors_allowed_origins(env["CORS_ALLOWED_ORIGINS"]["value"])
+    assert origins == [
+        "https://image-processing-project-ea23d.web.app",
+        "https://image-processing-project-ea23d.firebaseapp.com",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+    for secret in ("CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"):
+        assert env[secret].get("sync") is False and "value" not in env[secret]
+    assert env["FIREBASE_CREDENTIALS_FILE"]["value"].startswith("/etc/secrets/")
+    assert env["CLOUDINARY_CONFIRM_MODE"]["value"] == "signed" and env["IMAGE_STORE"]["value"] == "firestore"
+
+
+def test_render_deploy_allows_only_firebase_hosting_origins():
+    # Cấu hình deploy (render.yaml + docs/DEPLOYMENT.md): CHỈ hai tên miền Firebase Hosting; localhost, tên miền giả mạo và project khác bị từ chối.
+    hosting = "https://demo-deploy.web.app,https://demo-deploy.firebaseapp.com"
+    probes = [
+        "https://demo-deploy.web.app",
+        "https://demo-deploy.firebaseapp.com",
+        "http://demo-deploy.web.app",
+        "https://other-project.web.app",
+        "https://demo-deploy.web.app.evil.example",
+        LOCALHOST,
+    ]
+    code, result, err = _run_app_subprocess(hosting, probes)
+    assert code == 0, err
+    assert result == {
+        "https://demo-deploy.web.app": "https://demo-deploy.web.app",
+        "https://demo-deploy.firebaseapp.com": "https://demo-deploy.firebaseapp.com",
+        "http://demo-deploy.web.app": None,
+        "https://other-project.web.app": None,
+        "https://demo-deploy.web.app.evil.example": None,
+        LOCALHOST: None,
+    }
+
+
 def test_frontend_url_is_not_a_cors_origin_but_still_used_for_oauth_redirect(monkeypatch):
     # FRONTEND_URL (đích chuyển hướng OAuth) không còn tự động là origin CORS.
     code, result, err = _run_app_subprocess(None, ["http://localhost:3000", "http://localhost:4000"], {"FRONTEND_URL": "http://localhost:4000"})
