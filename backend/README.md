@@ -52,6 +52,12 @@ Cách Backend phân biệt lỗi:
 Response 503 không chứa chi tiết nội bộ; log chỉ ghi **tên loại lỗi** (không ghi token, thông điệp hay đường dẫn).
 Nếu mọi request đều 503, kiểm tra credential của Backend trước, không phải token của người dùng.
 
+### Nhiều user và request đồng thời
+Đăng nhập diễn ra ở Firebase phía frontend; Backend xác minh Bearer token riêng trên từng request và lấy `uid` từ token đó,
+không giữ một user/session dùng chung. `firebase-admin` được khởi tạo lười một lần cho mỗi process; khóa khởi tạo tránh
+đua nhau khởi tạo app khi nhiều request đầu tiên tới cùng lúc. Các dependency xác thực đồng bộ được FastAPI chạy trong
+threadpool, nên không chặn event loop của các route bất đồng bộ.
+
 ## Cấu hình và bí mật
 - Cấu hình đọc từ biến môi trường hoặc `backend/.env` (xem `.env.example`, chỉ có tên biến).
 - **Không** đặt service-account, OAuth client secret, token hay Cloudinary secret trong repo. Đặt file ngoài repo và trỏ bằng biến môi trường.

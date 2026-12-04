@@ -24,6 +24,7 @@ Phân biệt lỗi người dùng với lỗi cấu hình của Backend:
 """
 import logging
 import os
+import threading
 
 from fastapi import Header, HTTPException, status
 
@@ -31,6 +32,7 @@ from app.config import settings
 from app.exceptions import ForbiddenAccessException, UnauthorizedException
 
 logger = logging.getLogger(__name__)
+_FIREBASE_APP_INIT_LOCK = threading.Lock()
 
 # CONTRACT mục 3.3 và 10: thiếu token và sai/hết hạn token đều trả đúng chuỗi này (không lộ lý do cho client).
 MISSING_TOKEN = "Missing token"
@@ -57,16 +59,17 @@ def _ensure_firebase_app() -> None:
     import firebase_admin
     from firebase_admin import credentials as fb_credentials
 
-    if firebase_admin._apps:
-        return
-    options = {"projectId": settings.FIREBASE_PROJECT_ID}
-    cred_file = (settings.FIREBASE_CREDENTIALS_FILE or "").strip()
-    if cred_file and os.path.isfile(cred_file):
-        firebase_admin.initialize_app(fb_credentials.Certificate(cred_file), options)
-    else:
-        # Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS trỏ tới file NGOÀI repo, hoặc ADC của môi trường
-        # Google Cloud). ADC được nạp LƯỜI: nếu thiếu, lỗi DefaultCredentialsError xuất hiện ở lần verify đầu tiên.
-        firebase_admin.initialize_app(options=options)
+    with _FIREBASE_APP_INIT_LOCK:
+        if firebase_admin._apps:
+            return
+        options = {"projectId": settings.FIREBASE_PROJECT_ID}
+        cred_file = (settings.FIREBASE_CREDENTIALS_FILE or "").strip()
+        if cred_file and os.path.isfile(cred_file):
+            firebase_admin.initialize_app(fb_credentials.Certificate(cred_file), options)
+        else:
+            # Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS trỏ tới file NGOÀI repo, hoặc ADC của môi trường
+            # Google Cloud). ADC được nạp LƯỜI: nếu thiếu, lỗi DefaultCredentialsError xuất hiện ở lần verify đầu tiên.
+            firebase_admin.initialize_app(options=options)
 
 
 def _initialize_firebase_admin() -> None:

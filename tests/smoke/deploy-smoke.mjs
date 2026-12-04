@@ -140,7 +140,7 @@ check('hosting/có header bảo mật (nosniff, Referrer-Policy, X-Frame-Options
 check('hosting/không có Cache-Control trùng lặp', hdr.filter((k) => k === 'Cache-Control').length <= 1);
 
 // ---------- 4. render.yaml (đọc dạng văn bản, không cần thư viện YAML) ----------
-const ry = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8');
+const ry = fs.readFileSync(path.join(root, 'render.yaml'), 'utf8').replace(/\r\n/g, '\n');
 const envBlock = (key) => (ry.match(new RegExp(`- key: ${key}\\n((?:\\s{8}.*\\n?)*)`)) ?? [])[1] ?? '';
 check('render/plan free', /^\s+plan: free$/m.test(ry));
 check('render/rootDir backend', /^\s+rootDir: backend$/m.test(ry));

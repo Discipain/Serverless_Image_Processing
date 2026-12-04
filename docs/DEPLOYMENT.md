@@ -22,7 +22,7 @@ Mục tiêu: có **một đường link website** chạy REAL đầy đủ (Goog
 
 Bản đang chạy trên Hosting báo: *"Gallery REAL chỉ chạy trong môi trường development…"*. Có hai nguyên nhân:
 
-1. **Mã nguồn.** Bản cũ chỉ cho chạy REAL khi `npm run dev` **và** Backend ở `localhost`. Nhánh `feat/production-deployment` đã sửa
+1. **Mã nguồn.** Bản cũ chỉ cho chạy REAL khi `npm run dev` **và** Backend ở `localhost`. Nhánh `deploy/render-firebase` đã sửa
    (`src/infrastructure/api/backendTarget.js`):
    - Backend `localhost` chỉ được dùng khi chạy dev.
    - Bản build được chạy REAL với Backend **https + tên miền**.
@@ -42,7 +42,7 @@ Trong tài liệu này:
 
 ## 0. Chuẩn bị (một lần)
 
-- [ ] Quyền **đọc** repo GitHub `Discipain/Serverless_Image_Processing`, có nhánh `feat/deployment` (Render cần kết nối repo này).
+- [ ] Quyền **đọc** repo GitHub `Discipain/Serverless_Image_Processing`, có nhánh `deploy/render-firebase` (Render cần kết nối repo này).
 - [ ] Tài khoản Render (đăng nhập bằng GitHub): <https://dashboard.render.com>.
 - [ ] Firebase CLI: `npm install -g firebase-tools`, sau đó chạy `firebase login`.
 - [ ] Firebase project `<PROJECT_ID>` đã có:
@@ -72,7 +72,7 @@ Trong tài liệu này:
 >
 > Nếu đạt cả năm điều kiện, bỏ qua mục 1 và chuyển tới mục 2. Bản Hosting hiện tại trỏ `localhost`, nên nhiều khả năng **chưa** có Backend online.
 
-2. Kết nối GitHub, chọn repo `Serverless_Image_Processing`, branch **`feat/production-deployment`**.
+2. Kết nối GitHub, chọn repo `Serverless_Image_Processing`, branch **`deploy/render-firebase`**.
 3. Render đọc `render.yaml` và tạo service `serverless-image-api` với các thông số sau:
    - Gói **Free**, region Singapore, `rootDir: backend`.
    - Build: `pip install -r requirements.txt`.
@@ -143,7 +143,7 @@ Thiếu tên miền sẽ khiến đăng nhập Google báo `auth/unauthorized-do
 
 ## 3. Frontend trên Firebase Hosting (Spark)
 
-Chạy tại thư mục gốc repo, trên nhánh `feat/deployment`:
+Chạy tại thư mục gốc repo, trên nhánh `deploy/render-firebase`:
 
 ```bash
 npm ci

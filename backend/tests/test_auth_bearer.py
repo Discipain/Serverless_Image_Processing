@@ -1,4 +1,7 @@
 """Test xác thực Firebase Bearer (CONTRACT mục 0). Token giả; KHÔNG gọi Firebase thật, không cần credential."""
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from helpers import IMAGE_ID, bearer, minimal_payload
 
@@ -151,3 +154,62 @@ def test_firebase_app_is_not_initialised_twice(monkeypatch):
     auth_module._ensure_firebase_app()
 
     assert calls == []
+
+
+def test_concurrent_first_requests_initialise_firebase_app_once(monkeypatch):
+    import firebase_admin
+
+    from app.config import settings
+
+    worker_count = 8
+    ready = threading.Barrier(worker_count + 1)
+    initialization_started = threading.Event()
+    allow_initialization_to_finish = threading.Event()
+    calls = []
+    apps = {}
+    monkeypatch.setattr(firebase_admin, "_apps", apps)
+    monkeypatch.setattr(settings, "FIREBASE_CREDENTIALS_FILE", "")
+
+    def initialize_app(*args, **kwargs):
+        calls.append((args, kwargs))
+        initialization_started.set()
+        assert allow_initialization_to_finish.wait(timeout=2)
+        apps["[DEFAULT]"] = object()
+
+    monkeypatch.setattr(firebase_admin, "initialize_app", initialize_app)
+
+    def ensure_app():
+        ready.wait(timeout=2)
+        auth_module._ensure_firebase_app()
+
+    with ThreadPoolExecutor(max_workers=worker_count) as executor:
+        futures = [executor.submit(ensure_app) for _ in range(worker_count)]
+        ready.wait(timeout=2)
+        assert initialization_started.wait(timeout=2)
+        allow_initialization_to_finish.set()
+        for future in futures:
+            future.result(timeout=2)
+
+    assert len(calls) == 1
+
+
+def test_concurrent_users_keep_verified_uids_isolated(monkeypatch):
+    worker_count = 8
+    ready = threading.Barrier(worker_count + 1)
+    monkeypatch.setattr(
+        auth_module,
+        "_verify_id_token",
+        lambda token: {"uid": token.removeprefix("token-")},
+    )
+
+    def authenticate(user_id):
+        ready.wait(timeout=2)
+        return auth_module.get_current_uid(f"Bearer token-{user_id}")
+
+    user_ids = [f"user-{index}" for index in range(worker_count)]
+    with ThreadPoolExecutor(max_workers=worker_count) as executor:
+        futures = [executor.submit(authenticate, user_id) for user_id in user_ids]
+        ready.wait(timeout=2)
+        verified_uids = [future.result(timeout=2) for future in futures]
+
+    assert verified_uids == user_ids
