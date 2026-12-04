@@ -178,6 +178,7 @@ def test_request_without_origin_header_has_no_cors_headers(app_client):
     # Công cụ không phải trình duyệt (curl, server-to-server) không gửi Origin: không có header CORS, ứng dụng vẫn chạy bình thường.
     res = app_client.get("/health")
     assert res.status_code == 200 and "access-control-allow-origin" not in _h(res)
+    assert res.json() == {"status": "ok"}
 
 
 # ============================================================ 7-8. Preflight

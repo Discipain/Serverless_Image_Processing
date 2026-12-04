@@ -26,4 +26,4 @@ app.include_router(firebase_auth_routes.router)
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "branch": "feat/upload"}
+    return {"status": "ok"}
