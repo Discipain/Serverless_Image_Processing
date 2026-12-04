@@ -316,7 +316,19 @@ class FirestoreImageStore:
 
     @staticmethod
     def _unavailable(exc: BaseException) -> StorageUnavailableException:
-        logger.error("Lỗi Firestore: %s", type(exc).__name__)  # không ghi thông điệp (có thể chứa dữ liệu)
+        cause = getattr(exc, "cause", None)
+        if not isinstance(cause, BaseException):
+            cause = exc.__cause__
+        if not isinstance(cause, BaseException):
+            cause = exc
+        code = getattr(cause, "code", None)
+        safe_code = str(code) if isinstance(code, int) else "unknown"
+        logger.error(
+            "Lỗi Firestore: %s cause=%s code=%s",
+            type(exc).__name__,
+            type(cause).__name__,
+            safe_code,
+        )
         return StorageUnavailableException()
 
     @staticmethod

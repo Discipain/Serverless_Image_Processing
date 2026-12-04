@@ -7,6 +7,7 @@ bọc bằng `Probe` để (a) ghi lại tham số `retry`/`timeout` thực sự
 KHÔNG thay thế việc đo thời gian thật khi Emulator ngừng (xem báo cáo INT-4C): ở đây chỉ kiểm tra CÁCH code dùng API và hành vi lỗi.
 """
 import copy
+import logging
 import math
 
 import pytest
@@ -210,6 +211,14 @@ def test_every_store_operation_turns_firestore_failure_into_503_without_leaking(
     with pytest.raises(StorageUnavailableException) as exc:
         STORE_OPS[op](h.store)
     assert exc.value.status_code == 503 and exc.value.detail == "Storage unavailable" and SECRET not in str(exc.value.detail)
+
+
+def test_retry_error_logs_only_underlying_error_type_and_status(caplog):
+    with caplog.at_level(logging.ERROR, logger="app.repositories.image_repository"):
+        FirestoreImageStore._unavailable(FAULTS["RetryError"]())
+
+    assert "RetryError cause=ServiceUnavailable code=503" in caplog.text
+    assert SECRET not in caplog.text
 
 
 @pytest.mark.parametrize("fault", list(FAULTS))

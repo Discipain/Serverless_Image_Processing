@@ -61,7 +61,7 @@ threadpool, nên không chặn event loop của các route bất đồng bộ.
 ## Cấu hình và bí mật
 - Cấu hình đọc từ biến môi trường hoặc `backend/.env` (xem `.env.example`, chỉ có tên biến).
 - **Không** đặt service-account, OAuth client secret, token hay Cloudinary secret trong repo. Đặt file ngoài repo và trỏ bằng biến môi trường.
-- `IMAGE_STORE=firestore` là mặc định: Firestore lỗi thì API trả `503 Storage unavailable` (không tự lưu vào RAM).
+- `IMAGE_STORE=firestore` là mặc định: Firestore lỗi thì API trả `503 Storage unavailable` (không tự lưu vào RAM). Log Backend ghi loại lỗi, loại nguyên nhân và mã trạng thái số nếu có; không ghi thông điệp ngoại lệ hay thông tin credential.
 
 ## Lưu ý bảo mật đã biết
 - Cloudinary **unsigned upload không chứng minh được ai đã upload**. Confirm chỉ chặn một asset (`public_id`) bị đăng ký cho nhiều ảnh/chủ ("ai đến trước giữ"); chưa có signed upload và chưa có `DELETE`.
