@@ -87,9 +87,9 @@ class Settings(BaseSettings):
     # Chỉ là ĐÍCH CHUYỂN HƯỚNG của luồng OAuth cũ (/oauth/callback). KHÔNG còn nằm trong danh sách CORS: dùng CORS_ALLOWED_ORIGINS.
     FRONTEND_URL: str = "http://localhost:3000"
 
-    # Các origin trình duyệt được phép GỌI Backend (CORS), cách nhau bằng dấu phẩy. Mặc định: Vite dev (localhost và 127.0.0.1, cổng 5173).
-    # Không wildcard; sai định dạng => Backend KHÔNG khởi động (fail closed). Origin production chỉ thêm khi được duyệt, qua biến môi trường.
-    CORS_ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # Các origin trình duyệt được phép GỌI Backend (CORS), cách nhau bằng dấu phẩy.
+    # Mặc định gồm Vite dev và hai domain Firebase Hosting đã duyệt; không wildcard, sai định dạng => Backend KHÔNG khởi động.
+    CORS_ALLOWED_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,https://image-processing-project-ea23d.web.app,https://image-processing-project-ea23d.firebaseapp.com"
 
     FIREBASE_PROJECT_ID: str = "image-processing-project-ea23d"
     FIREBASE_STORAGE_BUCKET: str = "image-processing-project-ea23d.firebasestorage.app"

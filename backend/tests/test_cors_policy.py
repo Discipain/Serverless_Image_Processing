@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,10 @@ from app.config import CORS_MAX_ORIGINS, Settings, normalize_cors_origin, parse_
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 LOCALHOST = "http://localhost:5173"
 LOOPBACK_IP = "http://127.0.0.1:5173"
-ALLOWED = (LOCALHOST, LOOPBACK_IP)
+FIREBASE_WEB_APP = "https://image-processing-project-ea23d.web.app"
+FIREBASE_APP = "https://image-processing-project-ea23d.firebaseapp.com"
+DEFAULT_ALLOWED = (LOCALHOST, LOOPBACK_IP, FIREBASE_WEB_APP, FIREBASE_APP)
+ALLOWED = tuple(settings.cors_origins)
 
 # Origin trông giống localhost nhưng KHÔNG nằm trong allowlist.
 LOOKALIKES = [
@@ -80,7 +84,8 @@ def _run_app_subprocess(cors_value: str | None, probes: list[str], extra_env: di
     if cors_value is not None:
         env["CORS_ALLOWED_ORIGINS"] = cors_value
     env.update(extra_env or {})
-    done = subprocess.run([sys.executable, "-c", script], cwd=str(BACKEND_DIR), env=env, capture_output=True, text=True, timeout=120)
+    with tempfile.TemporaryDirectory() as working_dir:
+        done = subprocess.run([sys.executable, "-c", script], cwd=working_dir, env=env, capture_output=True, text=True, timeout=120)
     line = next((ln for ln in done.stdout.splitlines() if ln.startswith("RESULT=")), None)
     return done.returncode, (json.loads(line[len("RESULT="):]) if line else None), done.stderr
 
@@ -97,9 +102,9 @@ def test_default_allowed_origins_get_exact_allow_origin_and_vary(app_client, ori
     assert "retry-after" in [x.strip().lower() for x in h["access-control-expose-headers"].split(",")]
 
 
-def test_default_origins_are_exactly_the_two_vite_dev_origins():
-    assert settings.cors_origins == list(ALLOWED)
-    assert Settings().cors_origins == list(ALLOWED)  # mặc định của lớp, không phụ thuộc môi trường test
+def test_default_origins_include_local_and_firebase_hosting(monkeypatch):
+    monkeypatch.delenv("CORS_ALLOWED_ORIGINS", raising=False)
+    assert Settings(_env_file=None).cors_origins == list(DEFAULT_ALLOWED)
 
 
 def test_explicitly_configured_origin_is_allowed_and_defaults_are_replaced():
@@ -359,9 +364,9 @@ def test_backend_refuses_to_start_with_invalid_cors_config(value):
 
 
 def test_backend_starts_with_default_when_variable_is_absent():
-    code, result, err = _run_app_subprocess(None, [LOCALHOST, LOOPBACK_IP, "https://evil.example"])
+    code, result, err = _run_app_subprocess(None, [*DEFAULT_ALLOWED, "https://evil.example"])
     assert code == 0, err
-    assert result == {LOCALHOST: LOCALHOST, LOOPBACK_IP: LOOPBACK_IP, "https://evil.example": None}
+    assert result == {**{origin: origin for origin in DEFAULT_ALLOWED}, "https://evil.example": None}
 
 
 # ============================================================ 11-12. Retry-After vẫn đọc được từ origin hợp lệ (429, 503) — qua route thật
